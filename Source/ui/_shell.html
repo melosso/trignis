@@ -7,54 +7,9 @@
   <link href="/css/fonts.css" rel="stylesheet" />
   <link href="/css/site.css" rel="stylesheet" />
   <script src="/js/theme.js"></script>
+  <script src="/js/ui-events.js"></script>
   <script type="module" src="/js/lit.js"></script>
-  <script>
-  // Lit escapes interpolations; replaces all children.
-  function paint(el, template) {
-    const fragment = document.createDocumentFragment();
-    render(template, fragment);
-    el.replaceChildren(fragment);
-  }
-
-  // Views render after the lit module loads.
-  function onReady(fn) {
-    document.addEventListener('DOMContentLoaded', fn, { once: true });
-  }
-
-  // Expired session: API calls return 401.
-  const fetchOnce = window.fetch;
-  window.fetch = async (...args) => {
-    const res = await fetchOnce(...args);
-    if (res.status === 401) window.location.href = '/ui/login';
-    return res;
-  };
-
-  // Double-submit: echo the session CSRF cookie back in a header. .NET URL-encodes cookie values, so decode to match what the server reads.
-  function csrfToken() {
-    const entry = document.cookie.split('; ').find(c => c.startsWith('trignis_csrf='));
-    return entry ? decodeURIComponent(entry.slice('trignis_csrf='.length)) : '';
-  }
-
-  // Browser errors go to the server log, once per message.
-  const reportedErrors = new Set();
-  function reportClientError(message, source) {
-    const text = String(message ?? 'Unknown error').slice(0, 500);
-    if (reportedErrors.has(text) || reportedErrors.size >= 20) return;
-    reportedErrors.add(text);
-    fetchOnce('/ui/api/client-errors', {
-      method: 'POST',
-      credentials: 'include',
-      keepalive: true,
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
-      body: JSON.stringify({ message: text, source: String(source ?? '').slice(0, 500), page: location.pathname })
-    }).catch(() => {});
-  }
-  window.addEventListener('error', e => reportClientError(e.message, `${e.filename}:${e.lineno}:${e.colno}`));
-  window.addEventListener('unhandledrejection', e => reportClientError(e.reason?.message ?? e.reason, 'unhandledrejection'));
-  // Report-only Trusted Types: violations arrive here.
-  document.addEventListener('securitypolicyviolation', e =>
-    reportClientError(`CSP ${e.disposition} ${e.effectiveDirective}: ${e.sample || e.blockedURI}`, `${e.sourceFile}:${e.lineNumber}`));
-  </script>
+  <script src="/js/views/shell.js"></script>
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 <body>
@@ -124,7 +79,7 @@
   <div class="sidebar-footer">
     <div class="sidebar-footer-meta">
       <div class="sidebar-version" id="sidebarVersion"></div>
-      <button type="button" class="theme-toggle" id="themeToggle" onclick="cycleTheme()" aria-label="Toggle theme">
+      <button type="button" class="theme-toggle" id="themeToggle" data-click="cycleTheme" aria-label="Toggle theme">
         <svg class="theme-icon theme-icon--light" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
         <svg class="theme-icon theme-icon--dark" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
       </button>
@@ -135,6 +90,6 @@
         <span class="tooltip tooltip-above tooltip-right">View on GitHub</span>
       </span>
     </div>
-    <button class="btn-logout" onclick="logout()">Log Out</button>
+    <button class="btn-logout" data-click="logout">Log Out</button>
   </div>
 </aside>

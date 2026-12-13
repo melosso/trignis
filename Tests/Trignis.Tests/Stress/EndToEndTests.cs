@@ -94,6 +94,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
 
         var headers = (await anonymous.GetAsync("/ui/login")).Headers;
         Assert.Contains("frame-ancestors 'none'", headers.GetValues("Content-Security-Policy").Single());
+        Assert.Contains("script-src 'self';", headers.GetValues("Content-Security-Policy").Single());
         Assert.Equal("nosniff", headers.GetValues("X-Content-Type-Options").Single());
 
         // Login

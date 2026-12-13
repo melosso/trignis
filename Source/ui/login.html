@@ -7,12 +7,13 @@
   <link href="/css/fonts.css" rel="stylesheet" />
   <link href="/css/site.css" rel="stylesheet" />
   <script src="/js/theme.js"></script>
+  <script src="/js/ui-events.js"></script>
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
 </head>
 <body>
 
 <div class="auth-overlay">
-  <button type="button" class="theme-toggle auth-theme-toggle" id="themeToggle" onclick="cycleTheme()" aria-label="Toggle theme">
+  <button type="button" class="theme-toggle auth-theme-toggle" id="themeToggle" data-click="cycleTheme" aria-label="Toggle theme">
     <svg class="theme-icon theme-icon--light" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
     <svg class="theme-icon theme-icon--dark" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
   </button>
@@ -60,9 +61,9 @@
       <h2>Sign In</h2>
       <p>Enter your admin API key to access the dashboard.</p>
       <input type="password" id="apiKeyInput" placeholder="Admin API key" autocomplete="current-password"
-             onkeydown="if(event.key==='Enter')signIn()">
+             data-enter="signIn">
       <div class="auth-error" id="authError">Invalid API key</div>
-      <button class="btn btn-primary" id="signInBtn" style="width:100%;justify-content:center" onclick="signIn()">
+      <button class="btn btn-primary" id="signInBtn" style="width:100%;justify-content:center" data-click="signIn">
         <span class="btn-label">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
           Sign In
@@ -78,42 +79,6 @@
   </div>
 </div>
 
-<script>
-async function signIn() {
-  const key = document.getElementById('apiKeyInput').value;
-  const btn = document.getElementById('signInBtn');
-  const err = document.getElementById('authError');
-  err.style.display = 'none';
-  btn.classList.add('is-loading');
-  btn.disabled = true;
-  try {
-    // One-time token, issued per attempt and consumed by a successful sign-in
-    const { csrf } = await fetch('/ui/api/auth/csrf', { credentials: 'include' }).then(r => r.json());
-
-    const r = await fetch('/ui/api/auth', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey: key, csrf })
-    });
-    if (r.ok) {
-      window.location.href = '/ui/dashboard';
-    } else {
-      // 429 carries a lockout message worth showing verbatim
-      const body = await r.json().catch(() => null);
-      err.textContent = body?.error ?? 'Invalid access key. Please try again.';
-      err.style.display = 'block';
-      btn.classList.remove('is-loading');
-      btn.disabled = false;
-      document.getElementById('apiKeyInput').focus();
-    }
-  } catch(e) {
-    err.textContent = 'Connection error — is the server running?';
-    err.style.display = 'block';
-    btn.classList.remove('is-loading');
-    btn.disabled = false;
-  }
-}
-</script>
+<script src="/js/views/login.js"></script>
 </body>
 </html>
