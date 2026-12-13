@@ -279,9 +279,8 @@ try
         headers.TryAdd("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
         headers.TryAdd("Content-Security-Policy",
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
-        // Report-only until violations stay at zero.
-        headers.TryAdd("Content-Security-Policy-Report-Only", "require-trusted-types-for 'script'; trusted-types lit-html");
+            "img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
+            "require-trusted-types-for 'script'; trusted-types lit-html");
         await next();
     });
 
