@@ -24,11 +24,8 @@ public static class ConfigurationLogger
 
     public static void LogConfigurationStatus(IConfiguration configuration, IReadOnlyList<EnvironmentConfig> environments, GlobalSettings globalSettings)
     {
-        var version = typeof(ConfigurationLogger).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-
         Log.Information("");
         Log.Information("Application is booting up...");
-        Log.Information($" ├─ Version: {version}");
         Log.Information($" └─ Environment: {Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? "Production"}");
         Log.Information("");
         Log.Information("[Configuration]");
