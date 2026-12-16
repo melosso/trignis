@@ -56,14 +56,13 @@ if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && useEventLog)
 
 Log.Logger = loggerConfig.CreateLogger();
 
-Console.WriteLine("");
-Console.WriteLine("████████╗██████╗ ██╗ ██████╗ ███╗   ██╗██╗███████╗");
-Console.WriteLine("╚══██╔══╝██╔══██╗██║██╔════╝ ████╗  ██║██║██╔════╝");
-Console.WriteLine("   ██║   ██████╔╝██║██║  ███╗██╔██╗ ██║██║███████╗");
-Console.WriteLine("   ██║   ██╔══██╗██║██║   ██║██║╚██╗██║██║╚════██║");
-Console.WriteLine("   ██║   ██║  ██║██║╚██████╔╝██║ ╚████║██║███████║");
-Console.WriteLine("   ╚═╝   ╚═╝  ╚═╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝╚══════╝");
-Console.WriteLine("");
+var version = typeof(Program).Assembly
+    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+    ?.InformationalVersion?.Split('+')[0] ?? "0.0.0";
+Log.Information("");
+Log.Information("Trignis {Version} - Database change export built on .NET", version);
+Log.Information("");
+Log.Debug("Host {Host} ({OS}, .NET {DotNet})", Environment.MachineName, Environment.OSVersion.Platform, Environment.Version);
 
 // Initialize encryption service
 var encryptionService = new EncryptionService(AppContext.BaseDirectory, corePath);
@@ -191,17 +190,33 @@ try
 
     // Start validation: an invalid environment file stops startup.
     if (invalid.Count > 0)
-        throw new InvalidOperationException($"{invalid.Count} environment file(s) are invalid: {string.Join("; ", invalid)}");
+    {
+        Log.Fatal("Startup aborted. {Count} environment file(s) are invalid:", invalid.Count);
+        foreach (var problem in invalid)
+            Log.Fatal("  - {Problem}", problem);
+        Environment.ExitCode = 1;
+        return;
+    }
 
     if (environments.Count == 0)
     {
         Log.Warning("No environments were loaded from the environments folder");
     }
 
-    ConfigurationValidator.ValidateConfiguration(environments, globalSettings,
-        builder.Configuration.GetValue<bool>("Health:Enabled", false)
-            ? builder.Configuration.GetValue<int>("Health:Port", 2455)
-            : null);
+    try
+    {
+        ConfigurationValidator.ValidateConfiguration(environments, globalSettings,
+            builder.Configuration.GetValue<bool>("Health:Enabled", false)
+                ? builder.Configuration.GetValue<int>("Health:Port", 2455)
+                : null);
+    }
+    catch (InvalidOperationException)
+    {
+        // The validator already logged each error.
+        Log.Fatal("Startup aborted. Fix the configuration errors above.");
+        Environment.ExitCode = 1;
+        return;
+    }
 
     ConfigurationLogger.LogConfigurationStatus(builder.Configuration, environments, globalSettings);
 
@@ -1125,21 +1140,8 @@ try
 }
 catch (Exception ex)
 {
-    Log.Fatal(ex, "Application terminated unexpectedly");
-
-    // Show error if Serilog fails
-    Console.WriteLine("");
-    Console.WriteLine("Fatal error during application startup:");
-    Console.WriteLine(ex.ToString());
-
-    // If running as console, wait for user input
-    if (!OperatingSystem.IsWindows() || Environment.UserInteractive)
-    {
-        Console.WriteLine("\nPress any key to exit...");
-        Console.ReadKey();
-    }
-
-    Environment.Exit(1);
+    Log.Fatal(ex, "Trignis terminated unexpectedly");
+    Environment.ExitCode = 1;
 }
 finally
 {
