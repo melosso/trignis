@@ -36,6 +36,7 @@ mono_crash.*
 
 .*/
 !.github/
+!.identity/
 !.kb/
 
 # Build results

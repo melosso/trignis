@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Trignis</title>
+  <path fill="#DC2626" d="M12 3h40a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H39v22a6 6 0 0 0 6 6h7a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H42a17 17 0 0 1-17-17V21H12a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Z"/>
+  <path fill="#FCA5A5" d="M12 3h40a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H39v4L25 33V21H12a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Z"/>
+  <path fill="#7F1D1D" d="M25 46V33l14-8v14Z"/>
+</svg>

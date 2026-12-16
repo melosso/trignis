@@ -74,7 +74,8 @@
     ]
   },
   "brand": "Trignis",
-  "favicon": "📇",
+  "brandImage": "/favicon.svg",
+  "favicon": "/favicon.ico",
   "lastUpdated": true,
   "promo": "**Version 0.5** uses YAML environment files. Running v0.4? Read the [v0.4 documentation](/v0.4/).",
   "footer": "© {year} Melosso.com · Licensed under [EUPL 1.2](https://github.com/melosso/trignis/blob/main/LICENSE). Built with [Bark](https://github.com/melosso/bark/).",
