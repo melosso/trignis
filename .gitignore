@@ -30,6 +30,7 @@ mono_crash.*
 *.md
 !README.md
 !CONTRIBUTING.md
+!SECURITY.md
 !.kb/**/*.md
 !Examples/**/*.md
 !.github/**/*.md
