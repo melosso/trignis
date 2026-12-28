@@ -28,6 +28,9 @@ internal sealed class HttpSink : IAsyncDisposable
     /// <summary>Status to answer with. Anything but 2xx means the body is not recorded.</summary>
     public volatile int Status = 200;
 
+    /// <summary>Sent as the Location header.</summary>
+    public volatile string? RedirectTo;
+
     /// <summary>Awaited before answering, to hold a request open while the test does something else.</summary>
     public volatile Func<Task>? BeforeRespond;
 
@@ -75,7 +78,7 @@ internal sealed class HttpSink : IAsyncDisposable
             if (BeforeRespond is { } hold) await hold();
 
             var status = Status;
-            if (status is >= 200 and < 300)
+            if (status is >= 200 and < 300 && body.Length > 0)
             {
                 using var doc = JsonDocument.Parse(body);
                 foreach (var row in doc.RootElement.EnumerateArray())
@@ -87,6 +90,7 @@ internal sealed class HttpSink : IAsyncDisposable
             }
 
             context.Response.StatusCode = status;
+            if (RedirectTo is { } target) context.Response.RedirectLocation = target;
             context.Response.Close();
         }
         catch (Exception)

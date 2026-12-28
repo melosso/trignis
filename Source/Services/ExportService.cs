@@ -418,6 +418,13 @@ public sealed class ExportService
             throw new HttpRequestException($"API export to '{endpoint.Key ?? apiUrl}' failed with status {response.StatusCode}");
         }
 
+        // A 301, 302 or 303 turns the POST into a GET without the payload.
+        if (response.RequestMessage?.Method != HttpMethod.Post)
+        {
+            throw new HttpRequestException(
+                $"API export to '{endpoint.Key ?? apiUrl}' was redirected to {response.RequestMessage?.RequestUri} without its payload. Set the endpoint URL to the final address.");
+        }
+
         // Don't log here - caller logs with proper context
     }
 
