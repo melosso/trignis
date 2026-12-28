@@ -1,13 +1,24 @@
+using System;
 using System.Collections.Generic;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
 
 namespace Trignis.Helpers;
 
 /// <summary>Forwarded-header options trusting loopback and configured proxies.</summary>
 public static class TrustedProxies
 {
+    /// <summary>Reads a comma-separated value (environment variable), else the JSON array.</summary>
+    public static string[]? Read(IConfiguration config)
+    {
+        var section = config.GetSection("WebHost:TrustedProxies");
+        return section.Value is { Length: > 0 } list
+            ? list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : section.Get<string[]>();
+    }
+
     /// <summary>Accepts addresses and CIDR ranges; returns unparsable entries.</summary>
     public static ForwardedHeadersOptions CreateOptions(IEnumerable<string>? entries, out IReadOnlyList<string> invalid)
     {

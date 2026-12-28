@@ -42,8 +42,8 @@ YAML
 
 cp "$OUT/record.mjs" "$CACHE/record.mjs"
 cd "$WORK/app"
-export Health__Port=$PORT Health__Host=127.0.0.1 Trignis__AdminApiKey=$ADMIN_KEY ChangeTracking__GlobalSettings__DeadLetterAutoReplayEnabled=false
-export ChangeTracking__GlobalSettings__PollingIntervalSeconds=5 ChangeTracking__GlobalSettings__RetryCount=0
+export TRIGNIS_HEALTH_PORT=$PORT TRIGNIS_HEALTH_HOST=127.0.0.1 TRIGNIS_ADMIN_API_KEY=$ADMIN_KEY TRIGNIS_DEAD_LETTER_AUTO_REPLAY_ENABLED=false
+export TRIGNIS_POLLING_INTERVAL_SECONDS=5 TRIGNIS_RETRY_COUNT=0
 export TRIGNIS_ENCRYPTION_KEY=recording-encryption-key-recording-encryption-key
 node "$CACHE/record.mjs"
 

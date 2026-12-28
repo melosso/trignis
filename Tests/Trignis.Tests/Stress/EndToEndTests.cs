@@ -361,6 +361,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 if (Directory.Exists(stale)) Directory.Delete(stale, recursive: true);
             }
             Directory.CreateDirectory(Path.Combine(dir, "environments"));
+            // An empty variable counts as unset.
+            if (adminKey.Length == 0)
+                File.WriteAllText(Path.Combine(dir, "appsettings.Production.json"), """{ "Trignis": { "AdminApiKey": "" } }""");
             prepare(dir);
 
             var probe = new TcpListener(IPAddress.Loopback, 0);
@@ -369,14 +372,14 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             probe.Stop();
 
             var start = new ProcessStartInfo("dotnet", "Trignis.dll") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-            start.Environment["WebHost__Enabled"] = "true";
-            start.Environment["Health__Enabled"] = "true";
-            start.Environment["Health__Host"] = "127.0.0.1";
-            start.Environment["Health__Port"] = port.ToString();
-            start.Environment["Trignis__AdminApiKey"] = adminKey;
+            start.Environment["TRIGNIS_WEB_HOST_ENABLED"] = "true";
+            start.Environment["TRIGNIS_HEALTH_ENABLED"] = "true";
+            start.Environment["TRIGNIS_HEALTH_HOST"] = "127.0.0.1";
+            start.Environment["TRIGNIS_HEALTH_PORT"] = port.ToString();
+            start.Environment["TRIGNIS_ADMIN_API_KEY"] = adminKey;
             start.Environment["TRIGNIS_ENCRYPTION_KEY"] = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
-            start.Environment["ChangeTracking__GlobalSettings__DeadLetterAutoReplayEnabled"] = "false";
-            start.Environment["ChangeTracking__GlobalSettings__RetryCount"] = "0";
+            start.Environment["TRIGNIS_DEAD_LETTER_AUTO_REPLAY_ENABLED"] = "false";
+            start.Environment["TRIGNIS_RETRY_COUNT"] = "0";
 
             var app = new App(Process.Start(start)!, dir, $"http://127.0.0.1:{port}");
             app._process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (app._log) app._log.AppendLine(e.Data); };

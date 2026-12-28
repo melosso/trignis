@@ -59,7 +59,8 @@ namespace Trignis.Services
 
             // Fallback key, with a warning.
             Log.Error("No TRIGNIS_ENCRYPTION_KEY set. The fallback key is public, so the private key in .core is effectively unprotected. " +
-                      "Set TRIGNIS_ENCRYPTION_KEY in the environment or .env; the private key is re-encrypted with it on the next start. Version 1.0 refuses to start without it.");
+                      "Set TRIGNIS_ENCRYPTION_KEY as an environment variable or in {EnvFile}; the private key is re-encrypted with it on the next start. Version 1.0 refuses to start without it.",
+                      Path.Combine(AppContext.BaseDirectory, ".env"));
 
             return FallbackKey;
         }

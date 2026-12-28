@@ -6,7 +6,7 @@ services:
       - "2455:2455"
     environment:
       - TRIGNIS_ENCRYPTION_KEY=${TRIGNIS_ENCRYPTION_KEY}
-      - Trignis__AdminApiKey=${TRIGNIS_ADMIN_API_KEY}
+      - TRIGNIS_ADMIN_API_KEY=${TRIGNIS_ADMIN_API_KEY}
 
     volumes:
       - ./environments:/app/environments

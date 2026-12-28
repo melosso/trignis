@@ -6,7 +6,7 @@ using Trignis.Models;
 namespace Trignis.Helpers;
 
 /// <summary>
-/// Environment variable names accepted per setting, as in Beacon: <c>Health__Port</c>, <c>TRIGNIS_HEALTH_PORT</c>, <c>HEALTH_PORT</c>, <c>HealthPort</c>. The first non-empty one wins.
+/// Environment variable names accepted per setting. <c>TRIGNIS_HEALTH_PORT</c> is the documented form. Also accepted: <c>Health__Port</c>, <c>HEALTH_PORT</c>, <c>HealthPort</c>. See <see cref="Names"/> for precedence.
 /// </summary>
 public static class EnvironmentSetting
 {
@@ -22,6 +22,8 @@ public static class EnvironmentSetting
         ("Health:CacheDurationSeconds", "HealthCacheDurationSeconds"),
         ("WebHost:Enabled", "WebHostEnabled"),
         ("WebHost:Host", "WebHostHost"),
+        ("WebHost:SecureCookies", "WebHostSecureCookies"),
+        ("WebHost:TrustedProxies", "WebHostTrustedProxies"),
         ("Windows:UseEventLog", "UseEventLog"),
         ("ChangeTracking:StateDbPath", "StateDbPath"),
         ("ChangeTracking:DataPath", "DataPath"),

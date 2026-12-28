@@ -200,7 +200,7 @@ try
 
     if (environments.Count == 0)
     {
-        Log.Warning("No environments were loaded from the environments folder");
+        Log.Warning("No .yaml files found in {Folder}", Path.GetFullPath(envDir));
     }
 
     try
@@ -279,8 +279,7 @@ try
         SessionIdOf(token) is { } sessionId && !webUiAuth.IsSessionRevoked(sessionId);
 
     // First: later checks need client IP.
-    var forwardedOptions = TrustedProxies.CreateOptions(
-        builder.Configuration.GetSection("WebHost:TrustedProxies").Get<string[]>(), out var invalidProxies);
+    var forwardedOptions = TrustedProxies.CreateOptions(TrustedProxies.Read(builder.Configuration), out var invalidProxies);
     foreach (var entry in invalidProxies)
         Log.Warning("Ignoring WebHost:TrustedProxies entry {Entry}: not an IP address or CIDR range", entry);
     app.UseForwardedHeaders(forwardedOptions);
