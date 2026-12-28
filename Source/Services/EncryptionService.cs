@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,6 +16,12 @@ namespace Trignis.Services
         private readonly string _certsPath;
         private readonly string _projectRoot;
         private string _currentPublicKeyPem = string.Empty;
+        private string _privateKeyPem = string.Empty;
+
+        private const string PrivateKeyHeader = "TRIGNIS2:";
+        private const int KeyIterations = 600_000;
+        private const int NonceSize = 12;
+        private const int TagSize = 16;
 
         // Public in this repository: it protects nothing. Kept so installs that never set a key can still read their private key and move to a real one.
         internal const string FallbackKey = "$XTSI5gTEf1wq3G2uOdWTsFUrgZ6mkCBGrdr0fsRTegXwis68HxGEoCsIBpgbPl5swwY9BQ0qiXG6CaeEPJzp3SPyGebl0ZyHL3jLACKIuSw7G1ufAZ5XATtetKatH0sr#";
@@ -92,9 +99,9 @@ namespace Trignis.Services
                 Log.Debug("Private key not found. Generating new keypair...");
 
                 using var rsa = RSA.Create(2048);
-                var privateKeyPem = ExportPrivateKeyPem(rsa);
+                _privateKeyPem = ExportPrivateKeyPem(rsa);
 
-                File.WriteAllText(privateKeyPath, EncryptPrivateKey(privateKeyPem, _encryptionKey));
+                WritePrivateKey(privateKeyPath, _privateKeyPem);
                 Log.Debug("Private key saved to: {PrivateKeyPath}", privateKeyPath);
 
                 _currentPublicKeyPem = ExportPublicKeyPem(rsa);
@@ -105,9 +112,9 @@ namespace Trignis.Services
                 // Private key exists, derive public key from it
                 try
                 {
-                    var privateKeyPem = DecryptOrRekey(privateKeyPath);
+                    _privateKeyPem = DecryptOrRekey(privateKeyPath);
                     using var rsa = RSA.Create();
-                    rsa.ImportFromPem(privateKeyPem);
+                    rsa.ImportFromPem(_privateKeyPem);
                     _currentPublicKeyPem = ExportPublicKeyPem(rsa);
 
                     Log.Debug("Loaded existing private key and derived public key");
@@ -129,15 +136,7 @@ namespace Trignis.Services
 
         public string Decrypt(string encryptedContent)
         {
-            var privateKeyPath = Path.Combine(_certsPath, PrivateKeyFileName);
-            if (!File.Exists(privateKeyPath))
-            {
-                throw new InvalidOperationException("Private key not found. Required for decryption.");
-            }
-
-            var encrypted = File.ReadAllText(privateKeyPath);
-            var privateKey = DecryptPrivateKey(encrypted, _encryptionKey);
-            return Decrypt(encryptedContent, privateKey);
+            return Decrypt(encryptedContent, _privateKeyPem);
         }
 
         public bool IsEncrypted(string content)
@@ -227,57 +226,88 @@ namespace Trignis.Services
         }
 
         /// <summary>
-        /// Reads the private key. A file written under the fallback key is re-encrypted with the configured key, so setting TRIGNIS_ENCRYPTION_KEY needs no reset of .core.
+        /// Reads the private key. A file in the old format or under the fallback key is rewritten with the configured key, so an upgrade or a first TRIGNIS_ENCRYPTION_KEY needs no reset of .core.
         /// </summary>
         private string DecryptOrRekey(string privateKeyPath)
         {
             var encrypted = File.ReadAllText(privateKeyPath);
+            string pem;
             try
             {
-                return Pem(DecryptPrivateKey(encrypted, _encryptionKey));
+                pem = DecryptPrivateKey(encrypted, _encryptionKey);
+                if (encrypted.StartsWith(PrivateKeyHeader, StringComparison.Ordinal))
+                    return pem;
             }
             catch (Exception) when (_encryptionKey != FallbackKey)
             {
                 // Throws as well when neither key fits; the caller reports that
-                var pem = Pem(DecryptPrivateKey(encrypted, FallbackKey));
-                File.WriteAllText(privateKeyPath, EncryptPrivateKey(pem, _encryptionKey));
-                Log.Warning("The private key was stored under the fallback key; re-encrypted it with TRIGNIS_ENCRYPTION_KEY");
-                return pem;
+                pem = DecryptPrivateKey(encrypted, FallbackKey);
             }
+
+            try
+            {
+                WritePrivateKey(privateKeyPath, pem);
+                Log.Information("Re-encrypted the private key in .core. Earlier Trignis versions cannot read the new file");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warning(ex, "The private key keeps its old, weaker encryption: {PrivateKeyPath} is not writable", privateKeyPath);
+            }
+            return pem;
         }
 
-        // AES-CBC has no integrity check: a wrong key can pass the padding check and return noise
-        private static string Pem(string text) => text.StartsWith("-----BEGIN", StringComparison.Ordinal)
-            ? text
-            : throw new CryptographicException("Decrypted private key is not PEM");
+        // Atomic: this is the only copy.
+        private void WritePrivateKey(string path, string pem)
+        {
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, EncryptPrivateKey(pem, _encryptionKey));
+            File.Move(temp, path, overwrite: true);
+        }
 
+        // Header, iterations, salt, then nonce + tag + ciphertext.
         private static string EncryptPrivateKey(string pem, string key)
         {
-            using var aes = Aes.Create();
-            aes.Key = Encoding.UTF8.GetBytes(key.PadRight(32).Substring(0, 32));
-            aes.GenerateIV();
-            var iv = aes.IV;
-            using var ms = new MemoryStream();
-            ms.Write(iv, 0, iv.Length);
-            using var cs = new CryptoStream(ms, aes.CreateEncryptor(), CryptoStreamMode.Write);
-            var bytes = Encoding.UTF8.GetBytes(pem);
-            cs.Write(bytes, 0, bytes.Length);
-            cs.FlushFinalBlock();
-            return Convert.ToBase64String(ms.ToArray());
+            var salt = RandomNumberGenerator.GetBytes(16);
+            var plain = Encoding.UTF8.GetBytes(pem);
+            var box = new byte[NonceSize + TagSize + plain.Length];
+            RandomNumberGenerator.Fill(box.AsSpan(0, NonceSize));
+
+            using var aes = new AesGcm(DeriveKey(key, salt, KeyIterations), TagSize);
+            aes.Encrypt(box.AsSpan(0, NonceSize), plain, box.AsSpan(NonceSize + TagSize), box.AsSpan(NonceSize, TagSize));
+            return $"{PrivateKeyHeader}{KeyIterations}:{Convert.ToBase64String(salt)}:{Convert.ToBase64String(box)}";
         }
 
-        private static string DecryptPrivateKey(string encrypted, string key)
+        private static byte[] DeriveKey(string key, byte[] salt, int iterations) =>
+            Rfc2898DeriveBytes.Pbkdf2(key, salt, iterations, HashAlgorithmName.SHA256, 32);
+
+        internal static string DecryptPrivateKey(string encrypted, string key)
+        {
+            if (!encrypted.StartsWith(PrivateKeyHeader, StringComparison.Ordinal))
+                return DecryptOldPrivateKey(encrypted, key);
+
+            var parts = encrypted[PrivateKeyHeader.Length..].Split(':');
+            if (parts.Length != 3)
+                throw new FormatException("Invalid private key file");
+
+            var box = Convert.FromBase64String(parts[2]);
+            var plain = new byte[box.Length - NonceSize - TagSize];
+            using var aes = new AesGcm(DeriveKey(key, Convert.FromBase64String(parts[1]), int.Parse(parts[0], CultureInfo.InvariantCulture)), TagSize);
+            aes.Decrypt(box.AsSpan(0, NonceSize), box.AsSpan(NonceSize + TagSize), box.AsSpan(NonceSize, TagSize), plain);
+            return Encoding.UTF8.GetString(plain);
+        }
+
+        // Format up to v0.5: AES-CBC, first 32 characters as key.
+        private static string DecryptOldPrivateKey(string encrypted, string key)
         {
             var bytes = Convert.FromBase64String(encrypted);
-            using var ms = new MemoryStream(bytes);
-            var iv = new byte[16];
-            ms.Read(iv, 0, 16);
             using var aes = Aes.Create();
             aes.Key = Encoding.UTF8.GetBytes(key.PadRight(32).Substring(0, 32));
-            aes.IV = iv;
-            using var cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Read);
-            using var sr = new StreamReader(cs);
-            return sr.ReadToEnd();
+            var pem = Encoding.UTF8.GetString(aes.DecryptCbc(bytes.AsSpan(16), bytes.AsSpan(0, 16)));
+
+            // A wrong key can pass the padding check
+            return pem.StartsWith("-----BEGIN", StringComparison.Ordinal)
+                ? pem
+                : throw new CryptographicException("Decrypted private key is not PEM");
         }
 
         public void EncryptConfigFiles()

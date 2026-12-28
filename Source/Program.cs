@@ -64,12 +64,11 @@ Log.Information("Trignis {Version} - Database change export built on .NET", vers
 Log.Information("");
 Log.Debug("Host {Host} ({OS}, .NET {DotNet})", Environment.MachineName, Environment.OSVersion.Platform, Environment.Version);
 
-// Initialize encryption service
-var encryptionService = new EncryptionService(AppContext.BaseDirectory, corePath);
-
 
 try
 {
+    var encryptionService = new EncryptionService(AppContext.BaseDirectory, corePath);
+
     var builder = WebApplication.CreateBuilder(args);
     builder.Configuration.AddInMemoryCollection(EnvironmentSetting.Aliases());
 
@@ -104,8 +103,11 @@ try
     });
 
     // Register services
-    builder.Services.AddDataProtection()
-        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(corePath ?? Path.Combine(AppContext.BaseDirectory, ".core"), "dp-keys")));
+    var sessionKeys = Path.Combine(corePath ?? Path.Combine(AppContext.BaseDirectory, ".core"), "dp-keys");
+    KeyRingEncryptor.RemovePlainKeys(sessionKeys);
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(sessionKeys));
+    builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(options =>
+        options.XmlEncryptor = new KeyRingEncryptor(encryptionService));
     builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(globalSettings));
     builder.Services.AddSingleton(_ => new WebUiAuth(DataPaths.State(builder.Configuration)));
     builder.Services.AddHostedService<ChangeTrackingBackgroundService>();
