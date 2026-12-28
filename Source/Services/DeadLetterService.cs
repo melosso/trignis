@@ -202,6 +202,33 @@ public class DeadLetterService
         }
     }
 
+    private const long MinReclaimableBytes = 10 * 1024 * 1024;
+
+    /// <summary>Returns unused space to the disk. Skipped while dead letters arrive: compacting locks the file.</summary>
+    public async Task<bool> CompactIfQuietAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = new SqliteConnection(_sinkholeConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var check = conn.CreateCommand();
+        check.CommandText = @"
+            SELECT f.freelist_count * s.page_size
+            FROM pragma_freelist_count f, pragma_page_size s, pragma_page_count p
+            WHERE f.freelist_count * s.page_size >= @minimum
+              AND f.freelist_count * 4 >= p.page_count
+              AND NOT EXISTS (SELECT 1 FROM DeadLetters WHERE Timestamp >= datetime('now', '-1 hour'))
+        ";
+        check.Parameters.AddWithValue("@minimum", MinReclaimableBytes);
+        if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not long reclaimable)
+            return false;
+
+        var vacuum = conn.CreateCommand();
+        vacuum.CommandText = "VACUUM";
+        await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("Compacted the dead letter store: {Megabytes} MB returned to the disk", reclaimable / 1024 / 1024);
+        return true;
+    }
+
     /// <summary>Everything replay needs. Null EnvironmentName means the row predates the column.</summary>
     public sealed record DeadLetterRecord(string Id, string? EnvironmentName, string ObjectName, string DatabaseName, string Data, int Attempts,
         IReadOnlyList<string>? FailedTargets = null);

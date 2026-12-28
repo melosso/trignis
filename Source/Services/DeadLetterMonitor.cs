@@ -43,12 +43,6 @@ public class DeadLetterQueueMonitor : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_enabled)
-        {
-            _logger.LogDebug("Dead letter queue monitoring is disabled");
-            return;
-        }
-
         _logger.LogDebug("Dead letter queue monitor started (Threshold: {Threshold}, Interval: {Interval}min)",
             _thresholdCount, _checkIntervalMinutes);
 
@@ -56,8 +50,9 @@ public class DeadLetterQueueMonitor : BackgroundService
         {
             try
             {
-                await Task.Delay(TimeSpan.FromMinutes(_checkIntervalMinutes), stoppingToken);
-                await CheckDeadLetterQueueAsync(stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(Math.Max(1, _checkIntervalMinutes)), stoppingToken);
+                if (_enabled)
+                    await CheckDeadLetterQueueAsync(stoppingToken);
 
                 // The start-up purge runs once. This periodic purge enforces DeadletterRetentionDays on a long-running service.
                 if (DateTime.UtcNow - _lastPurgeTime >= _purgeInterval)
@@ -65,6 +60,8 @@ public class DeadLetterQueueMonitor : BackgroundService
                     await _deadLetterService.PurgeOldDeadLettersAsync(stoppingToken);
                     _lastPurgeTime = DateTime.UtcNow;
                 }
+
+                await _deadLetterService.CompactIfQuietAsync(stoppingToken);
             }
             catch (OperationCanceledException)
             {

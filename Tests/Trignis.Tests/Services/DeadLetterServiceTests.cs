@@ -215,6 +215,30 @@ public sealed class DeadLetterServiceTests : IAsyncLifetime
         Assert.Equal(2L, await CountRowsAsync());
     }
 
+    [Fact]
+    public async Task CompactIfQuiet_ShrinksTheFile_OnlyWithoutRecentDeadLetters()
+    {
+        var large = JsonSerializer.SerializeToElement(new string('x', 12 * 1024 * 1024));
+        await _svc.SaveDeadLetterAsync("TestEnv", "Orders", "SalesDB", large, new Exception("err"));
+        await _svc.PurgeAsync(search: null, objectFilter: null);
+        await _svc.SaveDeadLetterAsync("TestEnv", "Orders", "SalesDB", JsonSerializer.SerializeToElement(1), new Exception("err"));
+
+        Assert.False(await _svc.CompactIfQuietAsync());
+
+        await using (var conn = new SqliteConnection("Data Source=sinkhole.db"))
+        {
+            await conn.OpenAsync();
+            var age = conn.CreateCommand();
+            age.CommandText = "UPDATE DeadLetters SET Timestamp = datetime('now', '-2 hours')";
+            await age.ExecuteNonQueryAsync();
+        }
+
+        Assert.True(await _svc.CompactIfQuietAsync());
+        Assert.InRange(new FileInfo("sinkhole.db").Length, 1, 1024 * 1024);
+        Assert.Equal(1L, await CountRowsAsync());
+        Assert.False(await _svc.CompactIfQuietAsync());
+    }
+
     // PurgeOldDeadLettersAsync
     [Fact]
     public async Task PurgeOldDeadLetters_RemovesRecordsOlderThanRetention()
