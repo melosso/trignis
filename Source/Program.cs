@@ -928,6 +928,7 @@ try
                         }
 
                         var rawLines = content.Split('\n');
+                        var fileEntries = new List<(string Timestamp, string Level, string Message)>();
                         string? ts = null, lvl = null;
                         var msgParts = new List<string>();
 
@@ -937,7 +938,7 @@ try
                             if (m.Success)
                             {
                                 if (ts != null)
-                                    allEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
+                                    fileEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
                                 ts = m.Groups[1].Value;
                                 lvl = m.Groups[2].Value.ToUpper();
                                 msgParts = new List<string> { m.Groups[3].Value };
@@ -948,7 +949,11 @@ try
                             }
                         }
                         if (ts != null)
-                            allEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
+                            fileEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
+
+                        // Files and entries: newest first.
+                        fileEntries.Reverse();
+                        allEntries.AddRange(fileEntries);
 
                         lastFile ??= file;
                         if (allEntries.Count >= limit * 5) break;
@@ -960,12 +965,10 @@ try
                     }
                 }
 
-                // Newest first, sort by timestamp string (ISO-like format is lexicographically comparable)
-                allEntries.Sort((a, b) => string.CompareOrdinal(b.Timestamp, a.Timestamp));
-
                 var filtered = string.IsNullOrEmpty(level) || level.Equals("ALL", StringComparison.OrdinalIgnoreCase)
                     ? allEntries
-                    : allEntries.Where(e => e.Level.Equals(level, StringComparison.OrdinalIgnoreCase)).ToList();
+                    : allEntries.Where(e => e.Level.Equals(level, StringComparison.OrdinalIgnoreCase)
+                        || (e.Level == "FTL" && level.Equals("ERR", StringComparison.OrdinalIgnoreCase))).ToList();
 
                 var hasMore = offset + limit < filtered.Count;
                 var paged = filtered.Skip(offset).Take(limit).ToList();
