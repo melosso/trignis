@@ -129,7 +129,7 @@ Change tracking and outbox tables are optional. Any column that increases and is
 
 ## Preview
 
-![Screenshot of Trignis](.github/images/screenshot.png)
+![A brief preview of Trignis](.github/images/trignis.gif)
 
 ## License
 
