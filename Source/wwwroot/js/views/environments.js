@@ -179,8 +179,10 @@ function renderDetail(env) {
 
       <section>
         <div class="section-header">
-          <h2>Tracking objects</h2>
-          <span class="muted">${objects.length}</span>
+          <div>
+            <h2>Tracking objects</h2>
+            <div class="subtitle muted">${count(objects.length, "object")}</div>
+          </div>
         </div>
         <div class="scroll-area">
           <table>
@@ -212,8 +214,12 @@ function renderDetail(env) {
 
       <section>
         <div class="section-header">
-          <h2>Endpoints</h2>
-          <span class="muted">${endpoints.length}</span>
+          <div>
+            <h2>Endpoints</h2>
+            <div class="subtitle muted">
+              ${count(endpoints.length, "endpoint")}
+            </div>
+          </div>
         </div>
         <div class="scroll-area">
           <table>

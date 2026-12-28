@@ -238,6 +238,13 @@ main.fill {
   min-height: var(--control-h);
   margin-bottom: 1.25rem;
 }
+.subtitle {
+  min-height: 1.3125rem;
+  font-size: 0.8125rem;
+}
+.status.subtitle {
+  display: flex;
+}
 .header-actions {
   display: flex;
   align-items: center;
@@ -272,6 +279,9 @@ section {
   gap: 0.625rem;
   min-height: 2rem;
   margin-bottom: 0.25rem;
+}
+.split .section-header {
+  align-items: start;
 }
 .split {
   display: grid;
@@ -622,9 +632,6 @@ tbody tr.sync-env-row {
 }
 .sync-env-row td {
   padding-top: 1rem;
-}
-.sync-env-row .muted {
-  margin-left: 0.5rem;
 }
 .row-link {
   border: 0;

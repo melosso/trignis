@@ -39,10 +39,10 @@ async function loadHealth() {
     const ok = d.status === "healthy";
     const badge = document.getElementById("healthBadge");
     badge.textContent = d.status ?? "unknown";
-    badge.className = `status ${ok ? "ok" : "warn"}`;
+    badge.className = `subtitle status ${ok ? "ok" : "warn"}`;
   } catch (e) {
     document.getElementById("healthBadge").textContent = "unavailable";
-    document.getElementById("healthBadge").className = "status";
+    document.getElementById("healthBadge").className = "subtitle status";
   }
 }
 
@@ -103,9 +103,9 @@ async function loadSyncState() {
       const header = html`<tr class="sync-env-row">
         <td colspan="4">
           <strong>${env.name}</strong>
-          <span class="muted"
-            >${objs.length} object${objs.length !== 1 ? "s" : ""}</span
-          >
+          <div class="subtitle muted">
+            ${objs.length} object${objs.length !== 1 ? "s" : ""}
+          </div>
         </td>
       </tr>`;
       const objRows = objs.map(
