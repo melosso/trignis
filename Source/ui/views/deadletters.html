@@ -1,25 +1,24 @@
 
 <!-- Detail Drawer -->
-<div class="drawer-backdrop" id="drawerBackdrop" data-click="closeDrawer"></div>
-<div class="drawer" id="drawer">
+<dialog class="drawer" id="drawer" aria-labelledby="drawerTitle">
   <div class="drawer-header">
-    <span class="drawer-title">Dead Letter</span>
-    <button class="btn-icon" data-click="closeDrawer">
+    <span class="drawer-title" id="drawerTitle">Dead Letter</span>
+    <button class="btn-icon" aria-label="Close" data-click="closeDrawer">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
   </div>
   <div class="drawer-body" id="drawerBody"></div>
-</div>
+</dialog>
 
 <main>
   <div class="page-header">
     <div class="page-title">
       <h1 class="select-none">Dead Letters</h1>
-      <span class="badge badge-muted" id="totalCount"></span>
+      <span class="page-subtitle" id="totalCount"></span>
     </div>
     <div class="header-actions">
-      <input type="search" id="searchInput" placeholder="Search…" style="width:200px" data-input="debounceLoad">
-      <select id="objectFilter" data-change="load" data-args='[1]'>
+      <input type="search" id="searchInput" placeholder="Search…" aria-label="Search dead letters" maxlength="200" style="width:200px" data-input="debounceLoad">
+      <select id="objectFilter" style="max-width:14rem" aria-label="Object" data-change="load" data-args='[1]'>
         <option value="">All objects</option>
       </select>
       <button class="btn btn-outline" data-click="reloadPage">
@@ -54,7 +53,7 @@
     <div class="pagination-container">
       <div class="flex items-center gap-3">
         <span class="pagination-info" id="pageInfo"></span>
-        <select id="pageSizeSelect" data-change="load" data-args='[1]'>
+        <select id="pageSizeSelect" aria-label="Rows per page" data-change="load" data-args='[1]'>
           <option value="25">25 / page</option>
           <option value="50" selected>50 / page</option>
           <option value="100">100 / page</option>

@@ -3,7 +3,7 @@
   <div class="page-header">
     <div class="page-title">
       <h1 class="select-none">Environments</h1>
-      <span class="badge badge-muted" id="envCount"></span>
+      <span class="page-subtitle" id="envCount"></span>
     </div>
     <div class="header-actions">
       <button class="btn btn-outline" data-click="load">
@@ -18,8 +18,7 @@
   </div>
 </main>
 
-<div class="drawer-backdrop" id="pauseBackdrop" data-click="closePause"></div>
-<div id="pauseDialog" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" style="display:none;position:fixed;z-index:101;top:50%;left:50%;transform:translate(-50%,-50%);width:520px;max-width:92vw;background:hsl(var(--background));border:1px solid hsl(var(--border));border-radius:var(--radius,6px);box-shadow:0 10px 40px rgba(0,0,0,0.25)">
+<dialog id="pauseDialog" class="modal" aria-labelledby="pauseTitle">
   <div class="card-header">
     <div class="card-title" id="pauseTitle">Pause change tracking</div>
   </div>
@@ -38,14 +37,14 @@
     </ul>
 
     <label class="settings-item-label" for="pauseReason" style="display:block;margin-bottom:0.25rem">Reason (optional)</label>
-    <input id="pauseReason" type="text" placeholder="Migrating the warehouse" style="width:100%;margin-bottom:0.75rem" />
+    <input id="pauseReason" type="text" placeholder="Migrating the warehouse" maxlength="500" data-enter="confirmPause" style="width:100%;margin-bottom:0.75rem" />
 
     <div id="pausePassphraseRow">
       <label class="settings-item-label" for="pausePassphrase" style="display:block;margin-bottom:0.25rem">Enter your authentication key</label>
-      <input id="pausePassphrase" type="password" autocomplete="current-password" style="width:100%" />
+      <input id="pausePassphrase" type="password" autocomplete="current-password" data-enter="confirmPause" style="width:100%" />
     </div>
 
-    <div class="auth-error" id="pauseError" style="display:none;margin-top:0.75rem"></div>
+    <div class="auth-error" id="pauseError" role="alert" style="display:none;margin-top:0.75rem"></div>
 
     <div class="flex items-center gap-2" style="margin-top:1.25rem">
       <span class="muted" style="font-size:0.75rem"><kbd>Esc</kbd> to cancel</span>
@@ -53,6 +52,6 @@
       <button class="btn btn-primary" id="pauseConfirm" data-click="confirmPause">Pause</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <script src="/js/views/environments.js"></script>

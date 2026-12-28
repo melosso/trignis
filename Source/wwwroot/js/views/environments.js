@@ -1,6 +1,5 @@
-function fmt(v, suffix = "") {
-  return v != null ? `${v}${suffix}` : html`<span class="muted">-</span>`;
-}
+// Open cards stay open after a reload of the list.
+const openEnvironments = new Set();
 
 function renderEnv(env, idx) {
   const resumeIcon = html`<svg
@@ -48,6 +47,15 @@ function renderEnv(env, idx) {
     s.retry_count != null ? `Retry: ${s.retry_count}×` : null,
   ].filter(Boolean);
 
+  const count = (n, noun) => `${n} ${noun}${n !== 1 ? "s" : ""}`;
+  const summary = [
+    env.provider && env.provider !== "mssql" ? env.provider : null,
+    count(objects.length, "object"),
+    count(endpoints.length, "endpoint"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   const objectRows = objects.length
     ? objects.map(
         (o) =>
@@ -56,18 +64,11 @@ function renderEnv(env, idx) {
               ${o.name}${o.paused ? html` <span class="badge badge-warning">Paused</span>` : nothing}
             </td>
             <td class="muted">${o.table_name}</td>
-            <td>
-              ${o.database ? html`<span class="pill">${o.database}</span>` : html`<span class="muted">-</span>`}
-            </td>
+            <td class="muted">${o.database || "-"}</td>
             <td class="col-mono" style="font-size:0.7rem">
               ${o.stored_procedure_name ?? "-"}
             </td>
-            <td>
-              <span
-                class="badge ${o.initial_sync_mode === "Full" ? "badge-info" : "badge-muted"}"
-                >${o.initial_sync_mode ?? "Incremental"}</span
-              >
-            </td>
+            <td class="muted">${o.initial_sync_mode ?? "Incremental"}</td>
             <td style="text-align:right">
               ${
                 o.paused
@@ -99,12 +100,8 @@ function renderEnv(env, idx) {
     ? endpoints.map(
         (e) =>
           html`<tr>
-            <td>
-              ${e.key ? html`<span class="badge badge-muted">${e.key}</span>` : html`<span class="muted">-</span>`}
-            </td>
-            <td>
-              <span class="badge badge-info">${e.mq_type || "HTTP"}</span>
-            </td>
+            <td>${e.key || "-"}</td>
+            <td class="muted">${e.mq_type || "HTTP"}</td>
             <td
               class="col-mono truncate"
               style="max-width:200px"
@@ -112,25 +109,28 @@ function renderEnv(env, idx) {
             >
               ${e.mq_type ? "" : (e.url ?? "")}
             </td>
-            <td>
-              ${e.auth_type ? html`<span class="badge badge-muted">${e.auth_type}</span>` : nothing}
-            </td>
+            <td class="muted">${e.auth_type || "-"}</td>
           </tr>`,
       )
     : html`<tr>
         <td colspan="4" class="empty-state">No endpoints</td>
       </tr>`;
 
-  return html`<div class="accordion" id="acc-${idx}">
-    <button class="accordion-trigger" @click=${() => toggleAccordion(idx)}>
+  const open = openEnvironments.has(env.name);
+  return html`<div class="accordion ${open ? "open" : ""}">
+    <button
+      class="accordion-trigger"
+      aria-expanded=${open}
+      aria-controls="env-${idx}"
+      @click=${(e) => toggleAccordion(env.name, e.currentTarget)}
+    >
       <span class="accordion-trigger-left">
-        <span class="badge badge-muted">${env.name}</span>
+        <span>${env.name}</span>
         ${env.paused ? html`<span class="badge badge-warning">Paused</span>` : nothing}
         ${env.config_error ? html`<span class="badge badge-warning" title=${env.config_error}>Edit rejected, running previous config</span>` : nothing}
-        ${env.provider && env.provider !== "mssql" ? html`<span class="pill">${env.provider}</span>` : nothing}
         <span
           style="font-size:0.8rem;font-weight:400;color:hsl(var(--muted-foreground))"
-          >${objects.length} objects · ${endpoints.length} endpoints</span
+          >${summary}</span
         >
       </span>
       <svg
@@ -147,7 +147,7 @@ function renderEnv(env, idx) {
         <polyline points="9 18 15 12 9 6" />
       </svg>
     </button>
-    <div class="accordion-body">
+    <div class="accordion-body" id="env-${idx}">
       <div class="accordion-section">
         <div class="accordion-section-title">Status</div>
         <div class="flex items-center gap-2" style="flex-wrap:wrap">
@@ -166,9 +166,8 @@ function renderEnv(env, idx) {
                   </button>`
               : html`<span class="badge badge-success">Running</span>
                   <span class="muted" style="font-size:0.8rem"
-                    >Polling every
-                    ${fmt(s.polling_interval_seconds ?? null, "s")} and
-                    exporting normally.</span
+                    >${s.polling_interval_seconds != null ? `Polling every ${s.polling_interval_seconds}s` : "Polling"}
+                    and exporting normally.</span
                   >
                   <button
                     class="btn btn-outline ml-auto"
@@ -178,22 +177,19 @@ function renderEnv(env, idx) {
                   </button>`
           }
         </div>
+        ${env.config_error ? html`<div class="field-error">${env.config_error}</div>` : nothing}
       </div>
 
       <div class="accordion-section">
         <div class="accordion-section-title">Connection Strings</div>
-        <div class="pill-list">
-          ${connKeys.length ? connKeys.map((k) => html`<span class="pill">${k}</span>`) : html`<span class="muted" style="font-size:0.8rem">None</span>`}
-        </div>
+        <div style="font-size:0.8125rem">${connKeys.join(", ") || "None"}</div>
       </div>
 
       ${
         overrides.length
           ? html`<div class="accordion-section">
               <div class="accordion-section-title">Overrides</div>
-              <div class="pill-list">
-                ${overrides.map((o) => html`<span class="pill">${o}</span>`)}
-              </div>
+              <div style="font-size:0.8125rem">${overrides.join(" · ")}</div>
             </div>`
           : nothing
       }
@@ -249,14 +245,15 @@ function renderEnv(env, idx) {
   </div>`;
 }
 
-function toggleAccordion(idx) {
-  const el = document.getElementById(`acc-${idx}`);
-  el.classList.toggle("open");
+function toggleAccordion(name, trigger) {
+  const open = trigger.parentElement.classList.toggle("open");
+  trigger.setAttribute("aria-expanded", open);
+  if (open) openEnvironments.add(name);
+  else openEnvironments.delete(name);
 }
 
 let authEnabled = true;
-fetch("/ui/api/overview")
-  .then((r) => r.json())
+getJson("/ui/api/overview")
   .then((d) => {
     authEnabled = d.auth_enabled !== false;
     // With no passphrase configured there is nothing to step up to, so do not ask for one.
@@ -267,10 +264,8 @@ fetch("/ui/api/overview")
   .catch(() => {});
 
 let pauseTargetScope = null;
-let pauseOpener = null;
 
 function askPause(environment, objectName) {
-  pauseOpener = document.activeElement;
   pauseTargetScope = { environment, object: objectName };
   document.getElementById("pauseTarget").textContent = objectName
     ? `${objectName} in ${environment}`
@@ -278,8 +273,7 @@ function askPause(environment, objectName) {
   document.getElementById("pauseReason").value = "";
   document.getElementById("pausePassphrase").value = "";
   document.getElementById("pauseError").style.display = "none";
-  document.getElementById("pauseBackdrop").classList.add("open");
-  document.getElementById("pauseDialog").style.display = "block";
+  document.getElementById("pauseDialog").showModal();
   (authEnabled
     ? document.getElementById("pausePassphrase")
     : document.getElementById("pauseReason")
@@ -287,36 +281,14 @@ function askPause(environment, objectName) {
 }
 
 function closePause() {
-  if (!pauseTargetScope) return;
-  pauseTargetScope = null;
-  document.getElementById("pauseBackdrop").classList.remove("open");
-  document.getElementById("pauseDialog").style.display = "none";
-  // Send focus back to whatever opened the dialog, so keyboard users do not land at the top.
-  pauseOpener?.focus();
-  pauseOpener = null;
+  document.getElementById("pauseDialog").close();
 }
-
-// Only while the dialog is open: an unguarded handler would swallow Escape for the whole page.
-document.addEventListener("keydown", (e) => {
-  if (!pauseTargetScope) return;
-
-  if (e.key === "Escape") {
-    e.preventDefault();
-    closePause();
-    return;
-  }
-
-  // Enter confirms from either field, but never from the Cancel button.
-  if (e.key === "Enter" && e.target.tagName === "INPUT") {
-    e.preventDefault();
-    confirmPause();
-  }
-});
 
 async function confirmPause() {
   if (!pauseTargetScope) return;
 
   const btn = document.getElementById("pauseConfirm");
+  if (btn.disabled) return;
   const err = document.getElementById("pauseError");
   btn.disabled = true;
 
@@ -337,7 +309,7 @@ async function confirmPause() {
     closePause();
     await load();
   } catch (e) {
-    err.textContent = e.message;
+    err.textContent = "Pause failed. Check that Trignis is running and retry.";
     err.style.display = "block";
   } finally {
     btn.disabled = false;
@@ -345,22 +317,26 @@ async function confirmPause() {
 }
 
 async function resumeScope(environment, objectName) {
-  const res = await postJson("/ui/api/resume", {
-    environment,
-    object: objectName,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    alert(body.error ?? `Failed to resume (status ${res.status})`);
-    return;
+  try {
+    const res = await postJson("/ui/api/resume", {
+      environment,
+      object: objectName,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      alert(body.error ?? `Failed to resume (status ${res.status})`);
+      return;
+    }
+    await load();
+  } catch {
+    alert("Resume failed. Check that Trignis is running and retry.");
   }
-  await load();
 }
 
 async function load() {
   const list = document.getElementById("envList");
   try {
-    const envs = await fetch("/ui/api/environments").then((r) => r.json());
+    const envs = await getJson("/ui/api/environments");
     const arr = Array.isArray(envs) ? envs : [];
     document.getElementById("envCount").textContent =
       `${arr.length} environment${arr.length !== 1 ? "s" : ""}`;

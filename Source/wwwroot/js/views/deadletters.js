@@ -1,7 +1,7 @@
 let currentPage = 1;
 let totalPages = 1;
 let debounceTimer = null;
-const knownObjects = new Set();
+let loadSeq = 0;
 
 function debounceLoad() {
   clearTimeout(debounceTimer);
@@ -14,6 +14,7 @@ async function load(page = 1) {
   const objectFilter = document.getElementById("objectFilter").value;
   const pageSize = document.getElementById("pageSizeSelect").value;
 
+  const seq = ++loadSeq;
   const params = new URLSearchParams({ page, pageSize });
   if (search) params.set("search", search);
   if (objectFilter) params.set("objectFilter", objectFilter);
@@ -27,11 +28,13 @@ async function load(page = 1) {
   );
 
   try {
-    const d = await fetch(`/ui/api/deadletters?${params}`).then((r) =>
-      r.json(),
-    );
+    const d = await getJson(`/ui/api/deadletters?${params}`);
+    // A newer request replaces this one.
+    if (seq !== loadSeq) return;
     totalPages = d.total_pages ?? 1;
     const total = d.total ?? 0;
+    // The last row of a page was removed.
+    if (page > 1 && page > totalPages) return load(Math.max(1, totalPages));
 
     document.getElementById("totalCount").textContent = `${total} total`;
     document.getElementById("pageInfo").textContent = total
@@ -40,20 +43,15 @@ async function load(page = 1) {
     document.getElementById("prevBtn").disabled = page <= 1;
     document.getElementById("nextBtn").disabled = page >= totalPages;
 
-    // Populate object filter
-    (d.data ?? []).forEach((row) => {
-      if (
-        row.tracking_object_name &&
-        !knownObjects.has(row.tracking_object_name)
-      ) {
-        knownObjects.add(row.tracking_object_name);
-        const sel = document.getElementById("objectFilter");
-        const opt = document.createElement("option");
-        opt.value = row.tracking_object_name;
-        opt.textContent = row.tracking_object_name;
-        sel.appendChild(opt);
-      }
-    });
+    const filter = document.getElementById("objectFilter");
+    filter.replaceChildren(
+      filter.options[0],
+      ...(d.objects ?? []).map((name) => new Option(name, name)),
+    );
+    // Keep the choice after its last row is gone.
+    if (objectFilter && !d.objects?.includes(objectFilter))
+      filter.add(new Option(objectFilter, objectFilter));
+    filter.value = objectFilter;
 
     if (!d.data?.length) {
       paint(
@@ -70,25 +68,32 @@ async function load(page = 1) {
       html`${d.data.map(
         (row) =>
           html`<tr class="clickable" @click=${() => openDrawer(row)}>
-            <td class="muted">${row.id}</td>
             <td>
-              <span class="badge badge-muted">${row.tracking_object_name}</span>
+              <button class="row-link" aria-label="Open dead letter ${row.id}">
+                ${row.id}
+              </button>
             </td>
+            <td>${row.tracking_object_name}</td>
             <td class="muted">${row.database_name}</td>
             <td
               style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:hsl(var(--destructive));font-size:0.8rem"
             >
               ${row.error_message}
             </td>
-            <td class="muted">${row.timestamp ?? "-"}</td>
+            <td class="muted" style="white-space:nowrap">
+              ${row.timestamp ?? "-"}
+            </td>
           </tr>`,
       )}`,
     );
   } catch (e) {
+    if (seq !== loadSeq) return;
     paint(
       body,
       html`<tr>
-        <td colspan="5" class="empty-state">Error: ${e.message}</td>
+        <td colspan="5" class="empty-state">
+          Failed to load dead letters: ${e.message}
+        </td>
       </tr>`,
     );
   }
@@ -98,7 +103,8 @@ async function load(page = 1) {
 function retryStatus(row) {
   const attempts = row.attempts ?? 0;
   const max = row.max_attempts ?? 0;
-  if (max > 0 && attempts >= max)
+  if (max <= 0) return "Off. Replay it manually.";
+  if (attempts >= max)
     return `Gave up after ${attempts} attempt(s). Replay it manually once the destination is fixed.`;
   const next = row.next_attempt
     ? `, next try at ${String(row.next_attempt).slice(0, 19)} UTC`
@@ -117,27 +123,27 @@ function openDrawer(row) {
   paint(
     body,
     html` <div class="drawer-field">
-        <label>ID</label>
+        <div class="drawer-label">ID</div>
         <div class="drawer-field-value">${row.id}</div>
       </div>
       <div class="drawer-field">
-        <label>Object</label>
+        <div class="drawer-label">Object</div>
         <div class="drawer-field-value">${row.tracking_object_name}</div>
       </div>
       <div class="drawer-field">
-        <label>Database</label>
+        <div class="drawer-label">Database</div>
         <div class="drawer-field-value">${row.database_name}</div>
       </div>
       <div class="drawer-field">
-        <label>Source Key</label>
+        <div class="drawer-label">Source Key</div>
         <div class="drawer-field-value">${row.source_key}</div>
       </div>
       <div class="drawer-field">
-        <label>Timestamp</label>
+        <div class="drawer-label">Timestamp</div>
         <div class="drawer-field-value">${row.timestamp ?? "-"}</div>
       </div>
       <div class="drawer-field">
-        <label>Error</label>
+        <div class="drawer-label">Error</div>
         <div
           class="drawer-field-value"
           style="color:hsl(var(--destructive));font-size:0.8125rem"
@@ -146,19 +152,19 @@ function openDrawer(row) {
         </div>
       </div>
       <div class="drawer-field">
-        <label>Automatic replay</label>
+        <div class="drawer-label">Automatic replay</div>
         <div class="drawer-field-value" style="font-size:0.8125rem">
           ${retryStatus(row)}
         </div>
       </div>
       <div class="drawer-field">
-        <label>Failed destinations</label>
+        <div class="drawer-label">Failed destinations</div>
         <div class="drawer-field-value" style="font-size:0.8125rem">
           ${row.failed_targets?.join(", ") ?? "all"}
         </div>
       </div>
       <div class="drawer-field">
-        <label>Data Hash</label>
+        <div class="drawer-label">Data Hash</div>
         <div class="drawer-field-value col-mono" style="font-size:0.7rem">
           ${row.data_hash}
         </div>
@@ -167,10 +173,11 @@ function openDrawer(row) {
         <div
           style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.375rem"
         >
-          <label style="margin:0">Payload</label>
+          <div class="drawer-label" style="margin:0">Payload</div>
           <button
             class="btn btn-ghost"
             style="height:1.75rem;font-size:0.75rem"
+            id="copyBtn"
             data-click="copyPayload"
           >
             Copy
@@ -196,18 +203,27 @@ function openDrawer(row) {
       </div>
       <div
         id="drawerActionError"
+        role="alert"
         class="drawer-field"
         style="display:none;color:hsl(var(--destructive));font-size:0.8125rem"
       ></div>`,
   );
 
-  document.getElementById("drawerBackdrop").classList.add("open");
-  document.getElementById("drawer").classList.add("open");
+  document.getElementById("drawer").showModal();
+  body.scrollTop = 0;
 }
 
-function copyPayload() {
-  const text = document.getElementById("drawerPayload").textContent;
-  navigator.clipboard.writeText(text).catch(() => {});
+async function copyPayload() {
+  const payload = document.getElementById("drawerPayload");
+  const btn = document.getElementById("copyBtn");
+  try {
+    await navigator.clipboard.writeText(payload.textContent);
+    btn.textContent = "Copied";
+  } catch {
+    // Plain HTTP pages have no clipboard access.
+    getSelection().selectAllChildren(payload);
+    btn.textContent = "Selected. Press Ctrl+C";
+  }
 }
 
 function showDrawerError(message) {
@@ -220,30 +236,38 @@ function showDrawerError(message) {
 async function runDrawerAction(buttonId, url, busyLabel) {
   const btn = document.getElementById(buttonId);
   const original = btn.textContent;
-  btn.disabled = true;
+  const buttons = ["replayBtn", "discardBtn"].map((id) =>
+    document.getElementById(id),
+  );
+  buttons.forEach((b) => (b.disabled = true));
   btn.textContent = busyLabel;
   document.getElementById("drawerActionError").style.display = "none";
 
   try {
     const r = await postJson(url);
     if (r.ok) {
-      closeDrawer();
+      // The drawer can show another row by now.
+      if (btn.isConnected) closeDrawer();
       await load(currentPage);
       return;
     }
 
+    if (!btn.isConnected) return;
     const body = await r.json().catch(() => null);
     // A failed replay lists the destinations that rejected it
     const detail = body?.failures
       ?.map((f) => `${f.target}: ${f.message}`)
       .join("; ");
     showDrawerError(
-      detail ? `${body.error} — ${detail}` : (body?.error ?? "Action failed."),
+      detail ? `${body.error}. ${detail}` : (body?.error ?? "Action failed."),
     );
   } catch (e) {
-    showDrawerError("Action failed — is the server running?");
+    if (btn.isConnected)
+      showDrawerError(
+        "Action failed. Check that Trignis is running and retry.",
+      );
   } finally {
-    btn.disabled = false;
+    buttons.forEach((b) => (b.disabled = false));
     btn.textContent = original;
   }
 }
@@ -298,20 +322,15 @@ async function purgeFiltered() {
     }
     await load(1);
   } catch (e) {
-    alert("Purge failed — is the server running?");
+    alert("Purge failed. Check that Trignis is running and retry.");
   } finally {
     btn.disabled = false;
   }
 }
 
 function closeDrawer() {
-  document.getElementById("drawerBackdrop").classList.remove("open");
-  document.getElementById("drawer").classList.remove("open");
+  document.getElementById("drawer").close();
 }
-
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeDrawer();
-});
 
 onReady(() => load(1));
 
