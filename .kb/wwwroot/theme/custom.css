@@ -5,25 +5,25 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg-color: #131419;
-    --sidebar-bg: #191a21;
-    --code-bg: #1a1c24;
-    --search-bg: #1a1c24;
-    --border: #2e3038;
-    --text-color: #ececf1;
-    --text-muted: #a3a5b1;
+    --bg-color: #0c0d10;
+    --sidebar-bg: #111216;
+    --code-bg: #16171c;
+    --search-bg: #16171c;
+    --border: #2a2b32;
+    --text-color: #f1f1f4;
+    --text-muted: #a9abb3;
     --selection: #6b3832;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg-color: #131419;
-  --sidebar-bg: #191a21;
-  --code-bg: #1a1c24;
-  --search-bg: #1a1c24;
-  --border: #2e3038;
-  --text-color: #ececf1;
-  --text-muted: #a3a5b1;
+  --bg-color: #0c0d10;
+  --sidebar-bg: #111216;
+  --code-bg: #16171c;
+  --search-bg: #16171c;
+  --border: #2a2b32;
+  --text-color: #f1f1f4;
+  --text-muted: #a9abb3;
   --selection: #6b3832;
 }
 
@@ -40,11 +40,66 @@ badge[type="info"] {
   margin-top: 1.5rem;
 }
 
+.bark-home .bark-hero {
+  margin: 1.5rem 0 1rem;
+  padding: 2.5rem 1.5rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg-color));
+}
+
+.bark-home .bark-hero-image img {
+  max-height: 96px;
+}
+
+.bark-home .bark-hero-action.alt {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--bg-color));
+}
+
+.bark-home .bark-hero-tagline {
+  margin-block: 0.75rem 1.75rem;
+}
+
 @media (min-width: 769px) {
-  .bark-hero-name,
-  .bark-hero-text {
+  .bark-hero-name {
     font-size: 2.75rem;
   }
+
+  .bark-home .bark-hero {
+    padding: 3rem;
+  }
+
+  .bark-home .bark-hero-image img {
+    max-height: 180px;
+  }
+}
+
+.bark-home .bark-features {
+  margin-bottom: 2.5rem;
+}
+
+.home-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 2rem;
+  margin-bottom: 4rem;
+}
+
+.content .home-links.home-links h2 {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.1rem;
+}
+
+.content .home-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.content .home-links li {
+  margin: 0;
+  padding: 0.3rem 0;
 }
 
 .bark-feature-icon {

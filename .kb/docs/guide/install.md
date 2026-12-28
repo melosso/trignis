@@ -30,13 +30,15 @@ Without the variable set, Trignis falls back to a built-in key and logs a warnin
 
 ## Docker
 
-The setup script prepares `environments/` and `appsettings.json`, then starts the container:
+The setup script prepares `environments/`, `appsettings.json` and `docker-compose.yml`. It writes a random encryption key and admin API key to `.env`. Existing keys are kept:
 
 ```bash
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/melosso/trignis/refs/heads/main/docker-setup.sh)"
 ```
 
-To do it by hand, start from the [docker-compose.yml](https://github.com/melosso/trignis/blob/main/docker-compose.yml) in the repository.
+Start the container with `docker compose up -d`.
+
+To do it by hand, start from the [docker-compose.yml](https://github.com/melosso/trignis/blob/main/docker-compose.yml) in the repository. Set `TRIGNIS_ENCRYPTION_KEY` and `TRIGNIS_ADMIN_API_KEY` in `.env`: Compose does not start without them.
 
 ## Windows
 

@@ -19,7 +19,7 @@ public sealed class DeadLetterReplayer
     private readonly PauseService _pauseService;
 
     // ponytail: in-memory claim against concurrent manual and automatic replay of one row; valid for one process, move to a column for multiple instances.
-    private readonly ConcurrentDictionary<long, byte> _inFlight = new();
+    private readonly ConcurrentDictionary<string, byte> _inFlight = new();
 
     public DeadLetterReplayer(
         DeadLetterService deadLetters,

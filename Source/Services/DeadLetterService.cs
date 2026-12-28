@@ -74,12 +74,22 @@ public class DeadLetterService
         // JSON array of the destinations that refused the payload. Null = every destination.
         await AddColumnIfMissingAsync(conn, "FailedTargets", "TEXT", cancellationToken).ConfigureAwait(false);
 
+        // Public id. Id stays the insert order. Rows of earlier versions get one here.
+        await AddColumnIfMissingAsync(conn, "ShortId", "TEXT", cancellationToken).ConfigureAwait(false);
+        conn.CreateFunction("new_short_id", NewShortId);
+
         var index = conn.CreateCommand();
-        index.CommandText = "CREATE INDEX IF NOT EXISTS idx_next_attempt ON DeadLetters(NextAttempt)";
+        index.CommandText = @"
+            UPDATE DeadLetters SET ShortId = new_short_id() WHERE ShortId IS NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_short_id ON DeadLetters(ShortId);
+            CREATE INDEX IF NOT EXISTS idx_next_attempt ON DeadLetters(NextAttempt)";
         await index.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogDebug("Dead letter database initialized");
     }
+
+    // No look-alike characters: people read these ids aloud.
+    private static string NewShortId() => RandomNumberGenerator.GetString("23456789abcdefghjkmnpqrstuvwxyz", 12);
 
     private static async Task AddColumnIfMissingAsync(SqliteConnection conn, string name, string definition, CancellationToken cancellationToken)
     {
@@ -150,9 +160,10 @@ public class DeadLetterService
             var insertCommand = conn.CreateCommand();
             insertCommand.Transaction = tx;
             insertCommand.CommandText = @"
-                INSERT INTO DeadLetters (SourceKey, TrackingObjectName, EnvironmentName, DatabaseName, DataHash, Data, ErrorMessage, FailedTargets)
-                VALUES (@sourceKey, @trackingObjectName, @environmentName, @databaseName, @dataHash, @data, @errorMessage, @failedTargets)
+                INSERT INTO DeadLetters (ShortId, SourceKey, TrackingObjectName, EnvironmentName, DatabaseName, DataHash, Data, ErrorMessage, FailedTargets)
+                VALUES (@shortId, @sourceKey, @trackingObjectName, @environmentName, @databaseName, @dataHash, @data, @errorMessage, @failedTargets)
             ";
+            insertCommand.Parameters.AddWithValue("@shortId", NewShortId());
             insertCommand.Parameters.AddWithValue("@sourceKey", sourceKey);
             insertCommand.Parameters.AddWithValue("@trackingObjectName", trackingObjectName);
             insertCommand.Parameters.AddWithValue("@environmentName", environmentName);
@@ -191,8 +202,42 @@ public class DeadLetterService
         }
     }
 
+    private const long MinReclaimableBytes = 10 * 1024 * 1024;
+
+    private const int CompactionIntervalDays = 7;
+
+    /// <summary>Returns unused space to the disk, at most once every seven days. Skipped while dead letters arrive: compacting locks the file.</summary>
+    public async Task<bool> CompactIfQuietAsync(CancellationToken cancellationToken = default)
+    {
+        using var conn = new SqliteConnection(_sinkholeConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var check = conn.CreateCommand();
+        check.CommandText = @"
+            SELECT f.freelist_count * s.page_size
+            FROM pragma_freelist_count f, pragma_page_size s, pragma_page_count p, pragma_user_version v
+            WHERE f.freelist_count * s.page_size >= @minimum
+              AND f.freelist_count * 4 >= p.page_count
+              AND v.user_version <= @today - @interval
+              AND NOT EXISTS (SELECT 1 FROM DeadLetters WHERE Timestamp >= datetime('now', '-1 hour'))
+        ";
+        var today = DateTime.UtcNow.Subtract(DateTime.UnixEpoch).Days;
+        check.Parameters.AddWithValue("@minimum", MinReclaimableBytes);
+        check.Parameters.AddWithValue("@today", today);
+        check.Parameters.AddWithValue("@interval", CompactionIntervalDays);
+        if (await check.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not long reclaimable)
+            return false;
+
+        var vacuum = conn.CreateCommand();
+        // user_version stores the day of the last attempt.
+        vacuum.CommandText = $"PRAGMA user_version = {today}; VACUUM";
+        await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        _logger.LogInformation("Compacted the dead letter store: {Megabytes} MB returned to the disk", reclaimable / 1024 / 1024);
+        return true;
+    }
+
     /// <summary>Everything replay needs. Null EnvironmentName means the row predates the column.</summary>
-    public sealed record DeadLetterRecord(long Id, string? EnvironmentName, string ObjectName, string DatabaseName, string Data, int Attempts,
+    public sealed record DeadLetterRecord(string Id, string? EnvironmentName, string ObjectName, string DatabaseName, string Data, int Attempts,
         IReadOnlyList<string>? FailedTargets = null);
 
     /// <summary>Null (replay everywhere) for a missing or unreadable value: resending is safer than dropping.</summary>
@@ -203,13 +248,13 @@ public class DeadLetterService
         catch (JsonException) { return null; }
     }
 
-    public async Task<DeadLetterRecord?> GetAsync(long id, CancellationToken cancellationToken = default)
+    public async Task<DeadLetterRecord?> GetAsync(string id, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
-        command.CommandText = "SELECT Id, EnvironmentName, TrackingObjectName, DatabaseName, Data, Attempts, FailedTargets FROM DeadLetters WHERE Id = @id";
+        command.CommandText = "SELECT ShortId, EnvironmentName, TrackingObjectName, DatabaseName, Data, Attempts, FailedTargets FROM DeadLetters WHERE ShortId = @id";
         command.Parameters.AddWithValue("@id", id);
 
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -230,28 +275,57 @@ public class DeadLetterService
             ? trackingObjectName[(environmentName.Length + 1)..]
             : trackingObjectName;
 
-        return new DeadLetterRecord(reader.GetInt64(0), environmentName, objectName, reader.GetString(3), reader.GetString(4), reader.GetInt32(5),
+        return new DeadLetterRecord(reader.GetString(0), environmentName, objectName, reader.GetString(3), reader.GetString(4), reader.GetInt32(5),
             ParseTargets(reader.IsDBNull(6) ? null : reader.GetString(6)));
     }
 
-    /// <summary>
-    /// Returns rows with elapsed backoff and remaining attempts, oldest first. Rows at <paramref name="maxAttempts"/> are excluded and require a manual replay or discard.
-    /// </summary>
-    public async Task<IReadOnlyList<DeadLetterRecord>> GetDueForReplayAsync(int maxAttempts, int limit, CancellationToken cancellationToken = default)
+    /// <summary>Returns each environment and destination set that has rows due for replay.</summary>
+    public async Task<IReadOnlyList<(string Environment, string? FailedTargets)>> GetDueGroupsAsync(int maxAttempts, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
         command.CommandText = @"
-            SELECT Id, EnvironmentName, TrackingObjectName, DatabaseName, Data, Attempts, FailedTargets
+            SELECT DISTINCT EnvironmentName, FailedTargets
             FROM DeadLetters
             WHERE Attempts < @maxAttempts
               AND (NextAttempt IS NULL OR NextAttempt <= @now)
               AND EnvironmentName IS NOT NULL
+        ";
+        command.Parameters.AddWithValue("@maxAttempts", maxAttempts);
+        command.Parameters.AddWithValue("@now", DateTime.UtcNow);
+
+        var groups = new List<(string, string?)>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            groups.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
+
+        return groups;
+    }
+
+    /// <summary>
+    /// Returns rows with elapsed backoff and remaining attempts, oldest first. Rows at <paramref name="maxAttempts"/> are excluded and require a manual replay or discard.
+    /// </summary>
+    public async Task<IReadOnlyList<DeadLetterRecord>> GetDueForReplayAsync(
+        int maxAttempts, int limit, CancellationToken cancellationToken = default, (string Environment, string? FailedTargets)? group = null)
+    {
+        using var conn = new SqliteConnection(_sinkholeConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var command = conn.CreateCommand();
+        command.CommandText = @"
+            SELECT ShortId, EnvironmentName, TrackingObjectName, DatabaseName, Data, Attempts, FailedTargets
+            FROM DeadLetters
+            WHERE Attempts < @maxAttempts
+              AND (NextAttempt IS NULL OR NextAttempt <= @now)
+              AND EnvironmentName IS NOT NULL
+              AND (@environment IS NULL OR (EnvironmentName = @environment AND FailedTargets IS @targets))
             ORDER BY Timestamp
             LIMIT @limit
         ";
+        command.Parameters.AddWithValue("@environment", (object?)group?.Environment ?? DBNull.Value);
+        command.Parameters.AddWithValue("@targets", (object?)group?.FailedTargets ?? DBNull.Value);
         command.Parameters.AddWithValue("@maxAttempts", maxAttempts);
         command.Parameters.AddWithValue("@now", DateTime.UtcNow);
         command.Parameters.AddWithValue("@limit", limit);
@@ -265,7 +339,7 @@ public class DeadLetterService
     }
 
     /// <summary>Records a failed replay: one more attempt, a later due time, and the newest error.</summary>
-    public async Task RecordReplayFailureAsync(long id, string error, DateTime nextAttempt, CancellationToken cancellationToken = default)
+    public async Task RecordReplayFailureAsync(string id, string error, DateTime nextAttempt, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -274,7 +348,7 @@ public class DeadLetterService
         command.CommandText = @"
             UPDATE DeadLetters
             SET Attempts = Attempts + 1, NextAttempt = @nextAttempt, ErrorMessage = @error
-            WHERE Id = @id
+            WHERE ShortId = @id
         ";
         command.Parameters.AddWithValue("@id", id);
         command.Parameters.AddWithValue("@error", error);
@@ -283,53 +357,72 @@ public class DeadLetterService
     }
 
     /// <summary>Narrows a row to the destinations still refusing it, so a retry leaves the healthy ones alone.</summary>
-    public async Task SetFailedTargetsAsync(long id, IEnumerable<string> targets, CancellationToken cancellationToken = default)
+    public async Task SetFailedTargetsAsync(string id, IEnumerable<string> targets, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
-        command.CommandText = "UPDATE DeadLetters SET FailedTargets = @targets WHERE Id = @id";
+        command.CommandText = "UPDATE DeadLetters SET FailedTargets = @targets WHERE ShortId = @id";
         command.Parameters.AddWithValue("@id", id);
         command.Parameters.AddWithValue("@targets", JsonSerializer.Serialize(targets));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Postpones a row without spending an attempt, for a replay that was never tried.</summary>
-    public async Task DeferAsync(long id, DateTime nextAttempt, CancellationToken cancellationToken = default)
+    public async Task DeferAsync(string id, DateTime nextAttempt, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
-        command.CommandText = "UPDATE DeadLetters SET NextAttempt = @nextAttempt WHERE Id = @id";
+        command.CommandText = "UPDATE DeadLetters SET NextAttempt = @nextAttempt WHERE ShortId = @id";
         command.Parameters.AddWithValue("@id", id);
         command.Parameters.AddWithValue("@nextAttempt", nextAttempt);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Puts a row back in the automatic rotation, used when a manual replay fails.</summary>
-    public async Task ResetAttemptsAsync(long id, CancellationToken cancellationToken = default)
+    public async Task ResetAttemptsAsync(string id, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
-        command.CommandText = "UPDATE DeadLetters SET Attempts = 0, NextAttempt = NULL WHERE Id = @id";
+        command.CommandText = "UPDATE DeadLetters SET Attempts = 0, NextAttempt = NULL WHERE ShortId = @id";
         command.Parameters.AddWithValue("@id", id);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var command = conn.CreateCommand();
-        command.CommandText = "DELETE FROM DeadLetters WHERE Id = @id";
+        command.CommandText = "DELETE FROM DeadLetters WHERE ShortId = @id";
         command.Parameters.AddWithValue("@id", id);
 
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    /// <summary>Adds the filter parameters to <paramref name="command"/> and returns the WHERE clause. The list and the purge share it.</summary>
+    internal static string AddFilter(SqliteCommand command, string? search, string? objectFilter)
+    {
+        var conditions = new List<string>();
+        if (!string.IsNullOrEmpty(search))
+        {
+            conditions.Add(@"(TrackingObjectName LIKE @search ESCAPE '\' OR ErrorMessage LIKE @search ESCAPE '\' OR DatabaseName LIKE @search ESCAPE '\')");
+            var literal = search.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+            command.Parameters.AddWithValue("@search", $"%{literal}%");
+        }
+        if (!string.IsNullOrEmpty(objectFilter))
+        {
+            conditions.Add("TrackingObjectName = @objectFilter");
+            command.Parameters.AddWithValue("@objectFilter", objectFilter);
+        }
+
+        return conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "";
     }
 
     /// <summary>Deletes every row matching the same filters the list view uses.</summary>
@@ -338,16 +431,8 @@ public class DeadLetterService
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        var conditions = new List<string>();
-        if (!string.IsNullOrEmpty(search))
-            conditions.Add("(TrackingObjectName LIKE @search OR ErrorMessage LIKE @search OR DatabaseName LIKE @search)");
-        if (!string.IsNullOrEmpty(objectFilter))
-            conditions.Add("TrackingObjectName = @objectFilter");
-
         var command = conn.CreateCommand();
-        command.CommandText = "DELETE FROM DeadLetters" + (conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "");
-        if (!string.IsNullOrEmpty(search)) command.Parameters.AddWithValue("@search", $"%{search}%");
-        if (!string.IsNullOrEmpty(objectFilter)) command.Parameters.AddWithValue("@objectFilter", objectFilter);
+        command.CommandText = "DELETE FROM DeadLetters" + AddFilter(command, search, objectFilter);
 
         var deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         _logger.LogWarning("Purged {Count} dead letter(s) from the web UI", deleted);

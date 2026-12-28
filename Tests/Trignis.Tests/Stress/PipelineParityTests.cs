@@ -307,7 +307,7 @@ public sealed class PipelineParityTests
 
         public async Task<DeadLetterService.DeadLetterRecord> OnlyDeadLetterAsync()
         {
-            var id = (long)(await ScalarAsync("sinkhole.db", "SELECT Id FROM DeadLetters"))!;
+            var id = (string)(await ScalarAsync("sinkhole.db", "SELECT ShortId FROM DeadLetters"))!;
             return (await Host.DeadLetters.GetAsync(id))!;
         }
 

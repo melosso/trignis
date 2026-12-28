@@ -121,9 +121,9 @@ Unmatched names are logged and all environments load anyway, so a typo does not 
 - `WebHost.Host` set to `localhost` or `127.0.0.1` restricts `/ui` to loopback; anything else is refused with 403.
 
 ::: danger
-`AdminApiKey` ships with a placeholder. Empty or unchanged means the UI is unauthenticated. Set a unique key before exposing the port, and put TLS in front of it. See [Authentication](/reference/authentication).
+`AdminApiKey` ships with a public placeholder. Unchanged: sign-in is blocked. Empty: the UI has no sign-in, and anyone who can reach the port has full access. Set a unique key before exposing the port, and put TLS in front of it. See [Authentication](/reference/authentication).
 :::
 
 ## Logs
 
-Written to `log/log-<date>.txt`, daily rolling, five files kept. Adjust under `Serilog` in `appsettings.json`. On Windows, `Windows.UseEventLog` also writes to the Application event log.
+Written to `log/log-<date>.txt`, daily rolling, 100 MB per file, five files kept. Adjust under `Serilog` in `appsettings.json`. On Windows, `Windows.UseEventLog` also writes to the Application event log.

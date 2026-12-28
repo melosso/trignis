@@ -5,8 +5,8 @@ services:
     ports:
       - "2455:2455"
     environment:
-      - TRIGNIS_ENCRYPTION_KEY=${TRIGNIS_ENCRYPTION_KEY}
-      - Trignis__AdminApiKey=${TRIGNIS_ADMIN_API_KEY}
+      - TRIGNIS_ENCRYPTION_KEY=${TRIGNIS_ENCRYPTION_KEY:?Set TRIGNIS_ENCRYPTION_KEY in .env to a long random value}
+      - TRIGNIS_ADMIN_API_KEY=${TRIGNIS_ADMIN_API_KEY:?Set TRIGNIS_ADMIN_API_KEY in .env to a long random value}
 
     volumes:
       - ./environments:/app/environments

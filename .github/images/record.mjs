@@ -48,11 +48,11 @@ assert.ok(signIn.ok(), `sign in: ${signIn.status()}`);
 // fit the narrow recording viewport
 await context.addInitScript(() => {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync('.accordion { flex-shrink: 0 } h1 { white-space: nowrap } #searchInput { display: none }');
+    sheet.replaceSync('h1 { white-space: nowrap }');
     document.adoptedStyleSheets = [sheet];
     // a release number dates the recording
     new MutationObserver(() => {
-        for (const label of document.querySelectorAll('#versionLabel, #sidebarVersion, #healthVersion'))
+        for (const label of document.querySelectorAll('#healthVersion'))
             if (/\d/.test(label.textContent)) label.textContent = 'Latest';
     }).observe(document, { childList: true, subtree: true });
 });
@@ -144,6 +144,7 @@ writeFileSync('environments/webshop.yaml', config);
 await synced(3);
 await editor.locator('header i').evaluate((node) => (node.textContent = 'Saved'));
 await snap(160);
+const configStill = (await editor.screenshot()).toString('base64');
 hold(1900);
 page = terminal;
 
@@ -189,7 +190,7 @@ await until('connection check', async () => {
 await page.locator('#syncBody').getByText('Items').waitFor();
 await snap(320, 800);
 hold(1500);
-await page.locator('main .card').last().scrollIntoViewIfNeeded();
+await page.locator('main table').last().scrollIntoViewIfNeeded();
 await snap(300);
 hold(1900);
 
@@ -202,7 +203,7 @@ await click(nav('Dead Letters'), 200, 900);
 hold(900);
 await click(page.locator('#tableBody tr').first(), 200, 700);
 hold(1700);
-const stills = {};
+const stills = { 'screenshot-config': configStill };
 const still = async (name, path, prepare) => {
     const tab = await context.newPage();
     await tab.setViewportSize(name === 'screenshot-site' ? { width: 960, height: 683 } : view);
@@ -225,8 +226,8 @@ await page.getByText('No dead letters found').waitFor();
 await snap(160);
 hold(1900);
 const open = async (tab) => {
-    await tab.locator('.accordion-trigger').filter({ hasText: 'webshop' }).click();
-    await tab.getByText('webshop-api').scrollIntoViewIfNeeded();
+    await tab.locator('.row-link').filter({ hasText: 'webshop' }).click();
+    await tab.getByText('webshop-api').waitFor();
 };
 await still('screenshot', '/ui/dashboard');
 await still('screenshot-environments', '/ui/environments', open);

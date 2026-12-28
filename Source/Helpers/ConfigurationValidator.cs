@@ -34,7 +34,7 @@ public static class ConfigurationValidator
 
         if (environments.Count == 0)
         {
-            errors.Add("No environments configured in ChangeTracking:Environments");
+            errors.Add("No environments configured. Add a .yaml file to the environments folder");
         }
         else
         {

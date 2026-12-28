@@ -48,7 +48,7 @@ Pausing is the one action in the dashboard whose failure mode is silence. Nothin
 
 That is why the dialog spells out the consequences and asks for `Trignis:AdminApiKey` a second time, even though you are already signed in. It means a tab left open on a shared machine cannot pause production by itself.
 
-Failed attempts here count towards the same lockout as the sign-in page, so ten wrong tries will lock the address out for 30 minutes.
+Ten wrong tries block pausing from that address for 30 minutes. Sign-in has its own count.
 
 Where no `AdminApiKey` is configured the dashboard has no sign-in at all, so there is nothing to step up from and the passphrase is not requested.
 

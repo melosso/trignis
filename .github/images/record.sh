@@ -13,7 +13,7 @@ curl -s -o /dev/null "$BASE_URL" && { echo "port $PORT is in use, set TRIGNIS_RE
 
 rm -rf "$WORK"; mkdir -p "$WORK/frames"
 trap '"$ENGINE" rm -f trignis-record >/dev/null 2>&1 || true' EXIT
-"$ENGINE" run -d --rm --name trignis-record -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=demo -p 127.0.0.1::5432 docker.io/library/postgres:17-alpine >/dev/null
+"$ENGINE" run -d --rm --name trignis-record -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=demo -p 127.0.0.1::5432 docker.io/library/postgres:19-alpine >/dev/null
 npm install --prefix "$CACHE" --no-audit --no-fund --silent playwright@1.66.1 ffmpeg-static@5.2.0 &
 dotnet publish "$ROOT/Source/Trignis.csproj" -c Release -o "$WORK/app" --nologo -v quiet \
   -p:MinVerVersionOverride="$(git -C "$ROOT" describe --tags --abbrev=0 | sed 's/^v//')"
@@ -42,8 +42,8 @@ YAML
 
 cp "$OUT/record.mjs" "$CACHE/record.mjs"
 cd "$WORK/app"
-export Health__Port=$PORT Health__Host=127.0.0.1 Trignis__AdminApiKey=$ADMIN_KEY ChangeTracking__GlobalSettings__DeadLetterAutoReplayEnabled=false
-export ChangeTracking__GlobalSettings__PollingIntervalSeconds=5 ChangeTracking__GlobalSettings__RetryCount=0
+export TRIGNIS_HEALTH_PORT=$PORT TRIGNIS_HEALTH_HOST=127.0.0.1 TRIGNIS_ADMIN_API_KEY=$ADMIN_KEY TRIGNIS_DEAD_LETTER_AUTO_REPLAY_ENABLED=false
+export TRIGNIS_POLLING_INTERVAL_SECONDS=5 TRIGNIS_RETRY_COUNT=0
 export TRIGNIS_ENCRYPTION_KEY=recording-encryption-key-recording-encryption-key
 node "$CACHE/record.mjs"
 

@@ -13,6 +13,8 @@ namespace Trignis.Helpers;
 public sealed class WebUiAuth
 {
     private const int MaxFailuresBeforeLockout = 10;
+    private const int MaxSignInFailuresOverall = 100;
+    private static readonly TimeSpan OverallWindow = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CsrfTokenLifetime = TimeSpan.FromHours(1);
     private static readonly TimeSpan PruneInterval = TimeSpan.FromMinutes(5);
@@ -20,6 +22,9 @@ public sealed class WebUiAuth
     private readonly ConcurrentDictionary<string, Attempt> _failedAttempts = new();
     private readonly ConcurrentDictionary<string, DateTime> _csrfTokens = new();
     private long _lastPruneTicks = DateTime.UtcNow.Ticks;
+    private readonly Lock _overallGate = new();
+    private DateTime _overallWindowEnd;
+    private int _overallFailures;
 
     // Bounded: a flood evicts the oldest tokens.
     private const int MaxCsrfTokens = 10_000;
@@ -63,6 +68,34 @@ public sealed class WebUiAuth
         return $"Too many failed attempts. Try again in {Math.Max(1, (int)remaining.TotalMinutes)} minute(s).";
     }
 
+    /// <summary>True for the admin API keys printed in this repository. They protect nothing.</summary>
+    public static bool IsPublicKey(string? adminApiKey) => adminApiKey is "INSECURE-CHANGE-ME-admin-api-key" or "change-me";
+
+    /// <summary><see cref="CheckAccess"/> plus a limit over all addresses: a forwarded address can be forged.</summary>
+    public string? CheckSignIn(string clientIp)
+    {
+        if (CheckAccess(clientIp) is { } blocked)
+            return blocked;
+
+        lock (_overallGate)
+            return _overallFailures >= MaxSignInFailuresOverall && _overallWindowEnd > DateTime.UtcNow
+                ? $"Too many failed sign-ins. Try again in {Math.Max(1, (int)(_overallWindowEnd - DateTime.UtcNow).TotalMinutes)} minute(s)."
+                : null;
+    }
+
+    public void RecordFailedSignIn(string clientIp)
+    {
+        RecordFailedAttempt(clientIp);
+
+        lock (_overallGate)
+        {
+            var now = DateTime.UtcNow;
+            if (_overallWindowEnd <= now)
+                (_overallWindowEnd, _overallFailures) = (now + OverallWindow, 0);
+            _overallFailures++;
+        }
+    }
+
     public void RecordFailedAttempt(string clientIp)
     {
         var now = DateTime.UtcNow;
@@ -100,23 +133,9 @@ public sealed class WebUiAuth
         return token;
     }
 
-    public bool ValidateCsrfToken(string? token)
-    {
-        if (string.IsNullOrEmpty(token))
-            return false;
-
-        if (!_csrfTokens.TryGetValue(token, out var expiresAt))
-            return false;
-
-        if (expiresAt > DateTime.UtcNow)
-            return true;
-
-        _csrfTokens.TryRemove(token, out _);
-        return false;
-    }
-
-    /// <summary>One-time use: a login token cannot be replayed.</summary>
-    public void ConsumeCsrfToken(string token) => _csrfTokens.TryRemove(token, out _);
+    /// <summary>Valid once: every sign-in attempt uses up its token.</summary>
+    public bool ConsumeCsrfToken(string? token) =>
+        !string.IsNullOrEmpty(token) && _csrfTokens.TryRemove(token, out var expiresAt) && expiresAt > DateTime.UtcNow;
 
     /// <summary>
     /// Double-submit check for mutating requests: the header must equal the session cookie. A cross-site page cannot read the cookie to set the header.

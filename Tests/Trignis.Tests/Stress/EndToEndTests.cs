@@ -118,12 +118,15 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         await mssql.InsertAsync(5);
         await postgres.InsertAsync(4);
         await WaitUntil(() => sink.Accepted.Count >= 9, "first delivery");
-        await Expect(anonymous, HttpMethod.Get, "/health/state/e2e", HttpStatusCode.OK);
+        // State is saved after delivery.
+        await WaitUntil(async () => (await anonymous.GetAsync("/health/state/e2e")).IsSuccessStatusCode, "saved sync state");
         await Expect(anonymous, HttpMethod.Get, "/health/state/missing", HttpStatusCode.NotFound);
         await WaitUntil(() => Directory.Exists(Path.Combine(app.Dir, "exports")) && Directory.GetFiles(Path.Combine(app.Dir, "exports"), "*.json", SearchOption.AllDirectories).Length > 0, "file export");
 
         // Pause and resume
-        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.Unauthorized, new { environment = "e2e", passphrase = "wrong" });
+        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.BadRequest, new { environment = "e2e", passphrase = AdminKey, @object = 5 });
+        Assert.DoesNotContain("env:e2e", await admin.GetStringAsync("/ui/api/pauses"));
+        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.Forbidden, new { environment = "e2e", passphrase = "wrong" });
         await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.OK, new { environment = "e2e", passphrase = AdminKey, reason = "e2e" });
         Assert.Contains("env:e2e", (await admin.GetStringAsync("/ui/api/pauses")));
         var beforePause = sink.Accepted.Count;
@@ -138,6 +141,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         await mssql.InsertAsync(3);
         var letter = await WaitForDeadLetterAsync(admin);
         sink.Status = 200;
+        await Expect(admin, HttpMethod.Get, $"/ui/api/deadletters/{letter}", HttpStatusCode.OK);
+        await Expect(admin, HttpMethod.Get, "/ui/api/deadletters/999999", HttpStatusCode.NotFound);
         await Expect(admin, HttpMethod.Post, $"/ui/api/deadletters/{letter}/replay", HttpStatusCode.OK);
         Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>("/ui/api/deadletters")).GetProperty("total").GetInt32());
         await Expect(admin, HttpMethod.Post, "/ui/api/deadletters/999999/replay", HttpStatusCode.NotFound);
@@ -166,7 +171,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         File.WriteAllText(envFile, valid);
         await WaitUntil(async () => !(await admin.GetStringAsync("/ui/api/environments")).Contains("expected a duration"), "badge cleared");
 
-        // Logout revokes the session
+        // Logout requires the CSRF header and revokes the session
+        await Expect(admin, HttpMethod.Post, "/ui/api/auth/logout", HttpStatusCode.Forbidden, csrf: false);
         await Expect(admin, HttpMethod.Post, "/ui/api/auth/logout", HttpStatusCode.OK);
         await Expect(admin, HttpMethod.Get, "/ui/api/overview", HttpStatusCode.Unauthorized);
 
@@ -214,7 +220,10 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             output.WriteLine($"{page}: {dom.Length} bytes of DOM, screenshot {page}.png");
         }
 
-        Assert.Contains("items &lt;i&gt;x&lt;/i&gt; O'Brien", (await RenderAsync(chrome, $"{app.Url}/ui/environments", null)).Dom);
+        var (detail, detailConsole) = await RenderAsync(chrome, $"{app.Url}/ui/environments#{Uri.EscapeDataString("shop's \"<e2e>\"")}", null);
+        Assert.DoesNotContain("Uncaught", detailConsole);
+        Assert.DoesNotContain("<i>x</i>", detail);
+        Assert.Contains("items &lt;i&gt;x&lt;/i&gt; O'Brien", detail);
         await Task.Delay(1000);
         Assert.DoesNotContain("Web UI error", app.Log);
     }
@@ -256,6 +265,30 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         Assert.Contains("broken.json: could not be migrated to YAML", failure.Message);
     }
 
+    [EndToEndFact]
+    public async Task ShippedAdminKey_DoesNotSignIn()
+    {
+        await using var app = await App.StartAsync("INSECURE-CHANGE-ME-admin-api-key", dir =>
+            File.WriteAllText(Path.Combine(dir, "environments", "idle.yaml"), """
+                databases:
+                  src: "Server=127.0.0.1,1;User ID=sa;Password=none;Connect Timeout=1"
+                tables:
+                  - name: items
+                    database: src
+                    table: dbo.items
+                    procedure: dbo.get_items
+                destinations:
+                  - name: files
+                    type: file
+                    path: exports/{object}.json
+                """));
+        using var client = app.Client(cookies: true);
+
+        Assert.Equal(HttpStatusCode.Forbidden, await LoginAsync(client, "INSECURE-CHANGE-ME-admin-api-key"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/ui/api/overview")).StatusCode);
+        Assert.Contains("sign-in is blocked", app.Log);
+    }
+
     private static async Task<HttpStatusCode> LoginAsync(HttpClient client, string key)
     {
         var csrf = (await client.GetFromJsonAsync<JsonElement>("/ui/api/auth/csrf")).GetProperty("csrf").GetString();
@@ -274,14 +307,14 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         Assert.True(response.StatusCode == status, $"{method} {path}: expected {(int)status}, got {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
     }
 
-    private static async Task<long> WaitForDeadLetterAsync(HttpClient client)
+    private static async Task<string> WaitForDeadLetterAsync(HttpClient client)
     {
-        long id = 0;
+        var id = "";
         await WaitUntil(async () =>
         {
             var data = (await client.GetFromJsonAsync<JsonElement>("/ui/api/deadletters")).GetProperty("data");
             if (data.GetArrayLength() == 0) return false;
-            id = data[0].GetProperty("id").GetInt64();
+            id = data[0].GetProperty("id").GetString()!;
             return true;
         }, "dead letter");
         return id;
@@ -356,6 +389,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 if (Directory.Exists(stale)) Directory.Delete(stale, recursive: true);
             }
             Directory.CreateDirectory(Path.Combine(dir, "environments"));
+            // An empty variable counts as unset.
+            if (adminKey.Length == 0)
+                File.WriteAllText(Path.Combine(dir, "appsettings.Production.json"), """{ "Trignis": { "AdminApiKey": "" } }""");
             prepare(dir);
 
             var probe = new TcpListener(IPAddress.Loopback, 0);
@@ -364,14 +400,14 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             probe.Stop();
 
             var start = new ProcessStartInfo("dotnet", "Trignis.dll") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-            start.Environment["WebHost__Enabled"] = "true";
-            start.Environment["Health__Enabled"] = "true";
-            start.Environment["Health__Host"] = "127.0.0.1";
-            start.Environment["Health__Port"] = port.ToString();
-            start.Environment["Trignis__AdminApiKey"] = adminKey;
+            start.Environment["TRIGNIS_WEB_HOST_ENABLED"] = "true";
+            start.Environment["TRIGNIS_HEALTH_ENABLED"] = "true";
+            start.Environment["TRIGNIS_HEALTH_HOST"] = "127.0.0.1";
+            start.Environment["TRIGNIS_HEALTH_PORT"] = port.ToString();
+            start.Environment["TRIGNIS_ADMIN_API_KEY"] = adminKey;
             start.Environment["TRIGNIS_ENCRYPTION_KEY"] = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
-            start.Environment["ChangeTracking__GlobalSettings__DeadLetterAutoReplayEnabled"] = "false";
-            start.Environment["ChangeTracking__GlobalSettings__RetryCount"] = "0";
+            start.Environment["TRIGNIS_DEAD_LETTER_AUTO_REPLAY_ENABLED"] = "false";
+            start.Environment["TRIGNIS_RETRY_COUNT"] = "0";
 
             var app = new App(Process.Start(start)!, dir, $"http://127.0.0.1:{port}");
             app._process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (app._log) app._log.AppendLine(e.Data); };

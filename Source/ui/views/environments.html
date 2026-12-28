@@ -1,58 +1,52 @@
 
 <main>
   <div class="page-header">
-    <div class="page-title">
-      <h1 class="select-none">Environments</h1>
-      <span class="badge badge-muted" id="envCount"></span>
+    <div>
+      <h1 class="select-none" id="envTitle" tabindex="-1">Environments</h1>
+      <div class="subtitle muted" id="envCount"></div>
     </div>
     <div class="header-actions">
-      <button class="btn btn-outline" data-click="load">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        Refresh
+      <button type="button" class="btn-icon" data-click="load" aria-label="Refresh" data-tippy-content="Refresh">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
+      <span id="envActions"></span>
     </div>
   </div>
 
-  <div class="page-body" id="envList">
-    <div class="muted" style="font-size:0.875rem">Loading…</div>
-  </div>
+  <div id="envList"><span class="muted">Loading…</span></div>
 </main>
 
-<div class="drawer-backdrop" id="pauseBackdrop" data-click="closePause"></div>
-<div id="pauseDialog" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" style="display:none;position:fixed;z-index:101;top:50%;left:50%;transform:translate(-50%,-50%);width:520px;max-width:92vw;background:hsl(var(--background));border:1px solid hsl(var(--border));border-radius:var(--radius,6px);box-shadow:0 10px 40px rgba(0,0,0,0.25)">
-  <div class="card-header">
-    <div class="card-title" id="pauseTitle">Pause change tracking</div>
-  </div>
-  <div class="card-body">
-    <p style="font-size:0.875rem;margin:0 0 0.75rem">
-      This stops Trignis reading and exporting changes for <strong id="pauseTarget"></strong>.
-      It does not stop the source database recording them.
+<dialog id="pauseDialog" class="modal" aria-labelledby="pauseTitle">
+  <h2 id="pauseTitle">Pause change tracking</h2>
+  <div>
+    <p>
+      Trignis stops exporting changes for <strong id="pauseTarget"></strong>.
+      The source database keeps recording them.
     </p>
 
-    <ul style="font-size:0.8125rem;margin:0 0 1rem 1.1rem;padding:0;color:hsl(var(--muted-foreground))">
-      <li>Downstream systems stop receiving data. But beware, <strong>nothing will report an error.</strong></li>
-      <li>The processed version stops advancing, so the backlog grows for as long as this lasts.</li>
-      <li>On SQL Server, a pause longer than <code>CHANGE_RETENTION</code> ages the backlog out and forces a full resync.</li>
-      <li>On PostgreSQL, the outbox table keeps growing and cannot be trimmed past the stored version.</li>
-      <li>The pause survives restarts and config reloads. It only ends when someone resumes it here.</li>
+    <ul>
+      <li>Receivers get no new data. <strong>No error is reported.</strong></li>
+      <li>Changes pile up until you resume, also after a restart.</li>
+      <li>SQL Server: a pause longer than <code>CHANGE_RETENTION</code> forces a full sync.</li>
+      <li>PostgreSQL: the outbox table keeps growing.</li>
     </ul>
 
-    <label class="settings-item-label" for="pauseReason" style="display:block;margin-bottom:0.25rem">Reason (optional)</label>
-    <input id="pauseReason" type="text" placeholder="Migrating the warehouse" style="width:100%;margin-bottom:0.75rem" />
+    <label class="field-label" for="pauseReason">Reason (optional)</label>
+    <input id="pauseReason" type="text" placeholder="Migrating the warehouse" maxlength="500" data-enter="confirmPause" />
 
     <div id="pausePassphraseRow">
-      <label class="settings-item-label" for="pausePassphrase" style="display:block;margin-bottom:0.25rem">Enter your authentication key</label>
-      <input id="pausePassphrase" type="password" autocomplete="current-password" style="width:100%" />
+      <label class="field-label" for="pausePassphrase">Admin API key</label>
+      <input id="pausePassphrase" type="password" autocomplete="current-password" data-enter="confirmPause" />
     </div>
 
-    <div class="auth-error" id="pauseError" style="display:none;margin-top:0.75rem"></div>
+    <div class="form-error" id="pauseError" role="alert" style="display:none"></div>
 
-    <div class="flex items-center gap-2" style="margin-top:1.25rem">
-      <span class="muted" style="font-size:0.75rem"><kbd>Esc</kbd> to cancel</span>
-      <button class="btn btn-ghost ml-auto" data-click="closePause">Cancel</button>
-      <button class="btn btn-primary" id="pauseConfirm" data-click="confirmPause">Pause</button>
+    <div class="modal-footer">
+      <span class="muted"><kbd>Esc</kbd> to cancel</span>
+      <button type="button" class="btn btn-outline push" data-click="closePause">Cancel</button>
+      <button type="button" class="btn btn-primary" id="pauseConfirm" data-click="confirmPause">Pause</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <script src="/js/views/environments.js"></script>

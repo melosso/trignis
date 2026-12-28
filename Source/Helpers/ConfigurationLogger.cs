@@ -3,7 +3,6 @@ using Serilog;
 using System.Data.Common;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Trignis.Data;
 using Trignis.Models;
 
@@ -98,7 +97,7 @@ public static class ConfigurationLogger
                 if (env.ConnectionStrings.ContainsKey(obj.Database))
                 {
                     var syncMode = string.Equals(obj.InitialSyncMode, "Full", StringComparison.OrdinalIgnoreCase) ? "Full" : "Incremental";
-                    Log.Information($"│  {envVertical}  │  {objPrefix} ✓ '{obj.Name}' ({obj.TableName}) · DB: {obj.Database}, SP: {obj.StoredProcedureName}, Mode: {syncMode}");
+                    Log.Information($"│  {envVertical}  │  {objPrefix} ✓ '{obj.Name}' ({obj.TableName}), DB: {obj.Database}, SP: {obj.StoredProcedureName}, Mode: {syncMode}");
                 }
                 else
                 {

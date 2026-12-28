@@ -151,7 +151,7 @@ If a reverse proxy serves the dashboard: set `Host` to `*`. With `Host` set to `
 The credential for signing in to the dashboard, and the passphrase the UI asks for again before you [pause an environment](/guide/dashboard#pausing-change-tracking). Leaving it empty turns authentication off entirely, which is convenient on a laptop and unwise anywhere else.
 
 ::: danger
-Trignis ships with a placeholder value here. Please change it before the port is reachable by anyone else.
+Trignis ships with a public placeholder value here. Sign-in is blocked until you replace it.
 :::
 
 ## Windows:UseEventLog
@@ -171,14 +171,9 @@ Precedence, highest first:
 3. `appsettings.{Environment}.json`
 4. `appsettings.json`
 
-Each setting accepts four environment variable names. If more than one name is set, the lowest number applies.
+Environment variables use the `TRIGNIS_` prefix and screaming snake case, for example `TRIGNIS_HEALTH_PORT`.
 
-| Style | Example | Precedence |
-|---|---|---|
-| Canonical | `Health__Port` | 1 |
-| Prefixed screaming snake | `TRIGNIS_HEALTH_PORT` | 2 |
-| Screaming snake | `HEALTH_PORT` | 3 |
-| Bare | `HealthPort` | 4 |
+Trignis also accepts three older spellings. If more than one name is set, the order is `Health__Port`, `TRIGNIS_HEALTH_PORT`, `HEALTH_PORT`, `HealthPort`.
 
 Unprefixed names the .NET host reads itself (`PORT`, `URLS`, `ASPNETCORE_*`, `DOTNET_*`) are not accepted.
 
@@ -186,13 +181,14 @@ Unprefixed names the .NET host reads itself (`PORT`, `URLS`, `ASPNETCORE_*`, `DO
 Use one spelling per setting. Name precedence applies after sources merge: `HEALTH_PORT` from `.env` overrides `Health:Port` in `appsettings.json`.
 :::
 
-| Setting | Prefixed name |
+| Setting | Environment variable |
 |---|---|
 | `Trignis:AdminApiKey` | `TRIGNIS_ADMIN_API_KEY` |
 | Encryption key (no `appsettings.json` key) | `TRIGNIS_ENCRYPTION_KEY` |
 | `SelectedEnvironment` | `TRIGNIS_SELECTED_ENVIRONMENT`; `TRIGNIS_ENVIRONMENT` also works |
 | `Health:Enabled`, `Health:Port`, `Health:Host`, `Health:CacheDurationSeconds` | `TRIGNIS_HEALTH_ENABLED`, `TRIGNIS_HEALTH_PORT`, `TRIGNIS_HEALTH_HOST`, `TRIGNIS_HEALTH_CACHE_DURATION_SECONDS` |
-| `WebHost:Enabled`, `WebHost:Host` | `TRIGNIS_WEB_HOST_ENABLED`, `TRIGNIS_WEB_HOST_HOST` |
+| `WebHost:Enabled`, `WebHost:Host`, `WebHost:SecureCookies` | `TRIGNIS_WEB_HOST_ENABLED`, `TRIGNIS_WEB_HOST_HOST`, `TRIGNIS_WEB_HOST_SECURE_COOKIES` |
+| `WebHost:TrustedProxies` | `TRIGNIS_WEB_HOST_TRUSTED_PROXIES`, comma-separated |
 | `Windows:UseEventLog` | `TRIGNIS_USE_EVENT_LOG` |
 | `ChangeTracking:DataPath`, `ChangeTracking:StateDbPath` | `TRIGNIS_DATA_PATH`, `TRIGNIS_STATE_DB_PATH` |
 | `ChangeTracking:GlobalSettings:<Name>` | `TRIGNIS_` plus the name in screaming snake case, for example `TRIGNIS_POLLING_INTERVAL_SECONDS` |

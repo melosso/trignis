@@ -158,7 +158,7 @@
     { "icon": "github", "url": "https://github.com/melosso/trignis", "title": "GitHub" }
   ],
   "editLink": {
-    "pattern": "https://github.com/melosso/trignis/edit/main/Documentation/docs/:path",
+    "pattern": "https://github.com/melosso/trignis/edit/main/.kb/docs/:path",
     "text": "Edit this page on GitHub"
   },
   "pageControls": {

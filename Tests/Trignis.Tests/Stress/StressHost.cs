@@ -42,7 +42,7 @@ internal sealed class StressHost : IAsyncDisposable
     private static ILogger<T> Log<T>() =>
         LogPath is null ? NullLogger<T>.Instance : new FileLogger<T>(LogPath);
 
-    public StressHost(int pollingIntervalSeconds = 1)
+    public StressHost(int pollingIntervalSeconds = 1, ILogger<ChangeTrackingBackgroundService>? serviceLog = null)
     {
         // The encrypted JSON provider reads from AppContext.BaseDirectory: environment files outside it are skipped as optional.
         _originalCwd = Environment.CurrentDirectory;
@@ -83,7 +83,7 @@ internal sealed class StressHost : IAsyncDisposable
             settings);
 
         Service = new ChangeTrackingBackgroundService(
-            Log<ChangeTrackingBackgroundService>(),
+            serviceLog ?? Log<ChangeTrackingBackgroundService>(),
             config,
             settings,
             new StubLifetime(),

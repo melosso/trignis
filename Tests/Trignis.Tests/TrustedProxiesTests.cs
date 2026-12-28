@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Net;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Trignis.Helpers;
@@ -11,6 +13,19 @@ namespace Trignis.Tests;
 
 public class TrustedProxiesTests
 {
+    [Fact]
+    public void Read_UsesTheCommaSeparatedVariable_ElseTheArray()
+    {
+        var array = new Dictionary<string, string?> { ["WebHost:TrustedProxies:0"] = "10.0.0.5" };
+        var builder = new ConfigurationBuilder().AddInMemoryCollection(array);
+        Assert.Equal(["10.0.0.5"], TrustedProxies.Read(builder.Build()));
+
+        builder.AddInMemoryCollection(EnvironmentSetting.Aliases(name =>
+            name == "TRIGNIS_WEB_HOST_TRUSTED_PROXIES" ? "172.18.0.0/16, 10.0.0.9" : null));
+        Assert.Equal(["172.18.0.0/16", "10.0.0.9"], TrustedProxies.Read(builder.Build()));
+        Assert.Null(TrustedProxies.Read(new ConfigurationBuilder().Build()));
+    }
+
     [Theory]
     [InlineData("10.0.0.5", "203.0.113.7", "203.0.113.7")]  // configured IP
     [InlineData("172.18.0.9", "203.0.113.7", "203.0.113.7")] // configured range

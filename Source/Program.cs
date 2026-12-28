@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using System.IO;
 using Serilog;
-using Serilog.Sinks.EventLog;
 using Trignis.Helpers;
 using System;
 using System.Threading.Tasks;
@@ -64,12 +63,11 @@ Log.Information("Trignis {Version} - Database change export built on .NET", vers
 Log.Information("");
 Log.Debug("Host {Host} ({OS}, .NET {DotNet})", Environment.MachineName, Environment.OSVersion.Platform, Environment.Version);
 
-// Initialize encryption service
-var encryptionService = new EncryptionService(AppContext.BaseDirectory, corePath);
-
 
 try
 {
+    var encryptionService = new EncryptionService(AppContext.BaseDirectory, corePath);
+
     var builder = WebApplication.CreateBuilder(args);
     builder.Configuration.AddInMemoryCollection(EnvironmentSetting.Aliases());
 
@@ -104,8 +102,11 @@ try
     });
 
     // Register services
-    builder.Services.AddDataProtection()
-        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(corePath ?? Path.Combine(AppContext.BaseDirectory, ".core"), "dp-keys")));
+    var sessionKeys = Path.Combine(corePath ?? Path.Combine(AppContext.BaseDirectory, ".core"), "dp-keys");
+    KeyRingEncryptor.RemovePlainKeys(sessionKeys);
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(sessionKeys));
+    builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(options =>
+        options.XmlEncryptor = new KeyRingEncryptor(encryptionService));
     builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(globalSettings));
     builder.Services.AddSingleton(_ => new WebUiAuth(DataPaths.State(builder.Configuration)));
     builder.Services.AddHostedService<ChangeTrackingBackgroundService>();
@@ -126,7 +127,7 @@ try
     builder.Services.AddSingleton<OAuth2TokenService>();
     builder.Services.AddSingleton(encryptionService);
     builder.Services.AddSingleton<EnvironmentConfigService>();
-    builder.Services.AddHttpClient();
+    builder.Services.AddHttpClient().ConfigureHttpClientDefaults(b => b.ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30)));
 
     var app = builder.Build();
 
@@ -200,7 +201,7 @@ try
 
     if (environments.Count == 0)
     {
-        Log.Warning("No environments were loaded from the environments folder");
+        Log.Warning("No .yaml files found in {Folder}", Path.GetFullPath(envDir));
     }
 
     try
@@ -234,6 +235,12 @@ try
     var webHostHost = builder.Configuration.GetValue<string>("WebHost:Host", "*");
     var adminApiKey = builder.Configuration.GetValue<string>("Trignis:AdminApiKey", "");
     var authEnabled = webHostEnabled && !string.IsNullOrEmpty(adminApiKey);
+    var adminKeyIsPublic = WebUiAuth.IsPublicKey(adminApiKey);
+
+    if (webHostEnabled && adminKeyIsPublic)
+        Log.Error("Web UI sign-in is blocked: the admin API key is the public example value. Set TRIGNIS_ADMIN_API_KEY to your own key and restart");
+    else if (webHostEnabled && !authEnabled)
+        Log.Warning("The web UI has no sign-in: the admin API key is empty. Anyone who can reach port {Port} has full access. Set TRIGNIS_ADMIN_API_KEY to turn sign-in on", healthPort);
 
     const string AuthCookieName = "trignis_auth";
     const string CsrfCookieName = "trignis_csrf";
@@ -275,15 +282,16 @@ try
         }
     }
 
+    // Sessions opened with the public key are void.
     bool ValidateAuthToken(string token) =>
-        SessionIdOf(token) is { } sessionId && !webUiAuth.IsSessionRevoked(sessionId);
+        !adminKeyIsPublic && SessionIdOf(token) is { } sessionId && !webUiAuth.IsSessionRevoked(sessionId);
 
     // First: later checks need client IP.
-    var forwardedOptions = TrustedProxies.CreateOptions(
-        builder.Configuration.GetSection("WebHost:TrustedProxies").Get<string[]>(), out var invalidProxies);
+    var forwardedOptions = TrustedProxies.CreateOptions(TrustedProxies.Read(builder.Configuration), out var invalidProxies);
     foreach (var entry in invalidProxies)
         Log.Warning("Ignoring WebHost:TrustedProxies entry {Entry}: not an IP address or CIDR range", entry);
     app.UseForwardedHeaders(forwardedOptions);
+    app.UseHsts();
 
     app.Use(async (context, next) =>
     {
@@ -296,6 +304,9 @@ try
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
             "require-trusted-types-for 'script'; trusted-types lit-html");
+        // Pages and data must not reappear after logout.
+        if (context.Request.Path.StartsWithSegments("/ui"))
+            headers.CacheControl = "no-store";
         await next();
     });
 
@@ -369,27 +380,31 @@ try
             {
                 var clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-                if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
+                if (adminKeyIsPublic)
+                    return Results.Json(new { error = "Sign-in is blocked: the admin API key is the public example value. Set TRIGNIS_ADMIN_API_KEY to your own key and restart Trignis." }, statusCode: 403);
+
+                if (webUiAuth.CheckSignIn(clientIp) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
 
-                var csrfToken = body.TryGetProperty("csrf", out var csrf) ? csrf.GetString() : null;
-                if (!webUiAuth.ValidateCsrfToken(csrfToken))
+                if (!webUiAuth.ConsumeCsrfToken(Text(body, "csrf")))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
+                    webUiAuth.RecordFailedSignIn(clientIp);
                     return Results.Json(new { error = "Invalid or expired CSRF token" }, statusCode: 403);
                 }
 
-                var provided = body.TryGetProperty("apiKey", out var kp) ? kp.GetString() ?? "" : "";
+                var provided = Text(body, "apiKey") ?? "";
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
-                    return Results.Json(new { error = "Invalid API key" }, statusCode: 401);
+                    webUiAuth.RecordFailedSignIn(clientIp);
+                    return Results.Json(new { error = "Incorrect admin API key." }, statusCode: 401);
                 }
 
                 webUiAuth.ClearFailedAttempts(clientIp);
-                webUiAuth.ConsumeCsrfToken(csrfToken!);
+                if (!UseSecureCookies(context) && context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                    Log.Warning("Sign-in from {Ip} over plain HTTP: the session can be read on the network. Use a TLS reverse proxy; see WebHost:TrustedProxies and WebHost:SecureCookies", clientIp);
 
                 var expires = DateTimeOffset.UtcNow.AddHours(AuthTokenExpiryHours);
                 context.Response.Cookies.Append(AuthCookieName, GenerateAuthToken(),
@@ -404,6 +419,8 @@ try
 
             app.MapPost("/ui/api/auth/logout", (HttpContext context) =>
             {
+                if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
+
                 if (context.Request.Cookies.TryGetValue(AuthCookieName, out var current) && SessionIdOf(current) is { } sessionId)
                     webUiAuth.RevokeSession(sessionId, DateTime.UtcNow.AddHours(AuthTokenExpiryHours));
 
@@ -428,6 +445,23 @@ try
                     : Results.Json(new { error = "Missing or invalid CSRF token" }, statusCode: 403);
             }
 
+            // Null for malformed JSON and non-object bodies.
+            static async Task<JsonElement?> ReadObjectAsync(HttpContext context)
+            {
+                try
+                {
+                    using var document = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                    return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+                }
+                catch (JsonException)
+                {
+                    return null;
+                }
+            }
+
+            static string? Text(JsonElement body, string name) =>
+                body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
             static bool PassphraseMatches(string provided, string expected)
             {
                 var provHash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(provided));
@@ -443,20 +477,23 @@ try
                     return null;
 
                 var clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                // Separate count: must not block sign-in.
+                var attempts = $"pause {clientIp}";
 
-                if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
+                if (webUiAuth.CheckAccess(attempts) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
-                var provided = body.TryGetProperty("passphrase", out var p) ? p.GetString() ?? "" : "";
+                var provided = Text(body, "passphrase") ?? "";
 
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
+                    webUiAuth.RecordFailedAttempt(attempts);
                     Log.Warning("Rejected a pause request from {Ip}: wrong passphrase", clientIp);
-                    return Results.Json(new { error = "Incorrect passphrase" }, statusCode: 401);
+                    // The browser treats 401 as an expired session.
+                    return Results.Json(new { error = "Incorrect admin API key." }, statusCode: 403);
                 }
 
-                webUiAuth.ClearFailedAttempts(clientIp);
+                webUiAuth.ClearFailedAttempts(attempts);
                 return null;
             }
 
@@ -464,6 +501,9 @@ try
             app.MapPost("/ui/api/state/{environmentName}/{objectName}/reset", async (HttpContext context, string environmentName, string objectName) =>
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
+
+                // Route values keep an encoded slash.
+                objectName = objectName.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
 
                 try
                 {
@@ -493,8 +533,8 @@ try
             });
 
             // Resends a dead letter to its environment's destinations. Deletes the row if every destination succeeds.
-            app.MapPost("/ui/api/deadletters/{id:long}/replay", async (
-                HttpContext context, long id, DeadLetterService deadLetters, DeadLetterReplayer replayer) =>
+            app.MapPost("/ui/api/deadletters/{id}/replay", async (
+                HttpContext context, string id, DeadLetterService deadLetters, DeadLetterReplayer replayer) =>
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
@@ -534,8 +574,8 @@ try
                 }
             });
 
-            app.MapPost("/ui/api/deadletters/{id:long}/discard", async (
-                HttpContext context, long id, DeadLetterService deadLetters) =>
+            app.MapPost("/ui/api/deadletters/{id}/discard", async (
+                HttpContext context, string id, DeadLetterService deadLetters) =>
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
@@ -561,13 +601,14 @@ try
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
                 if (RejectIfPassphraseInvalid(context, body) is { } denied) return denied;
 
                 if (ResolveScope(body) is not { } resolved)
                     return Results.BadRequest(new { error = "Specify an environment, and an object when pausing a single tracking object" });
 
-                var reason = body.TryGetProperty("reason", out var r) ? r.GetString() : null;
+                var reason = Text(body, "reason");
                 var by = context.Connection.RemoteIpAddress?.ToString();
 
                 await pauseService.PauseAsync(resolved.Scope, reason, by, context.RequestAborted);
@@ -581,7 +622,8 @@ try
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
 
                 if (ResolveScope(body) is not { } resolved)
                     return Results.BadRequest(new { error = "Specify an environment, and an object when resuming a single tracking object" });
@@ -646,11 +688,15 @@ try
             // Shared by pause and resume so the two can never disagree on what a scope string means.
             static (string Scope, string Label)? ResolveScope(JsonElement body)
             {
-                var environment = body.TryGetProperty("environment", out var e) ? e.GetString() : null;
+                var environment = Text(body, "environment");
                 if (string.IsNullOrWhiteSpace(environment))
                     return null;
 
-                var objectName = body.TryGetProperty("object", out var o) ? o.GetString() : null;
+                // A malformed object must not widen to the environment.
+                if (body.TryGetProperty("object", out var value) && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                    return null;
+
+                var objectName = Text(body, "object");
 
                 return string.IsNullOrWhiteSpace(objectName)
                     ? (PauseService.EnvironmentScope(environment), $"environment '{environment}'")
@@ -660,12 +706,10 @@ try
             app.MapGet("/ui", () => Results.Redirect("/ui/dashboard"));
 
             // Clean URLs: compose pages at /ui/{page} and redirect /ui/{page}.html → /ui/{page}
-            foreach (var (page, title) in WebUiPages.Titles)
+            foreach (var page in WebUiPages.Pages)
             {
-                var p = page;
-                var t = title;
-                app.MapGet($"/ui/{p}", () => WebUiPages.Compose(uiRoot, p, t, uiVersion));
-                app.MapGet($"/ui/{p}.html", () => Results.Redirect($"/ui/{p}"));
+                app.MapGet($"/ui/{page}", () => WebUiPages.Compose(uiRoot, page, uiVersion));
+                app.MapGet($"/ui/{page}.html", () => Results.Redirect($"/ui/{page}"));
             }
 
             app.MapGet("/ui/api/overview", async (DeadLetterQueueMonitor dlqMonitor) =>
@@ -776,6 +820,7 @@ try
                     global = globalSettings,
                     server = new
                     {
+                        version = uiVersion,
                         host = builder.Configuration.GetValue<string>("Health:Host", "*"),
                         port = builder.Configuration.GetValue<int>("Health:Port", 2455),
                         cache_duration_seconds = builder.Configuration.GetValue<int>("Health:CacheDurationSeconds", 120)
@@ -800,30 +845,19 @@ try
                     pragmaCmd.CommandText = "PRAGMA busy_timeout = 3000;";
                     await pragmaCmd.ExecuteNonQueryAsync();
 
-                    var conditions = new List<string>();
-                    if (!string.IsNullOrEmpty(search))
-                        conditions.Add("(TrackingObjectName LIKE @search OR ErrorMessage LIKE @search OR DatabaseName LIKE @search)");
-                    if (!string.IsNullOrEmpty(objectFilter))
-                        conditions.Add("TrackingObjectName = @objectFilter");
-                    var where = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
-
                     var countCmd = conn.CreateCommand();
-                    countCmd.CommandText = $"SELECT COUNT(*) FROM DeadLetters {where}";
-                    if (!string.IsNullOrEmpty(search)) countCmd.Parameters.AddWithValue("@search", $"%{search}%");
-                    if (!string.IsNullOrEmpty(objectFilter)) countCmd.Parameters.AddWithValue("@objectFilter", objectFilter);
+                    countCmd.CommandText = "SELECT COUNT(*) FROM DeadLetters" + DeadLetterService.AddFilter(countCmd, search, objectFilter);
                     var totalResult = await countCmd.ExecuteScalarAsync();
                     var total = (totalResult != null && totalResult != DBNull.Value) ? Convert.ToInt64(totalResult) : 0;
 
-                    var offset = (page - 1) * pageSize;
+                    var offset = (page - 1L) * pageSize;
                     var dataCmd = conn.CreateCommand();
                     dataCmd.CommandText = $@"
-                    SELECT Id, SourceKey, TrackingObjectName, DatabaseName, DataHash, Data, ErrorMessage, Timestamp,
+                    SELECT ShortId, SourceKey, TrackingObjectName, DatabaseName, DataHash, ErrorMessage, Timestamp,
                            Attempts, NextAttempt, FailedTargets
-                    FROM DeadLetters {where}
-                    ORDER BY Timestamp DESC
+                    FROM DeadLetters{DeadLetterService.AddFilter(dataCmd, search, objectFilter)}
+                    ORDER BY Timestamp DESC, Id DESC
                     LIMIT @pageSize OFFSET @offset";
-                    if (!string.IsNullOrEmpty(search)) dataCmd.Parameters.AddWithValue("@search", $"%{search}%");
-                    if (!string.IsNullOrEmpty(objectFilter)) dataCmd.Parameters.AddWithValue("@objectFilter", objectFilter);
                     dataCmd.Parameters.AddWithValue("@pageSize", pageSize);
                     dataCmd.Parameters.AddWithValue("@offset", offset);
 
@@ -833,23 +867,30 @@ try
                     {
                         items.Add(new
                         {
-                            id = reader.GetInt64(0),
+                            id = reader.GetString(0),
                             source_key = reader.GetString(1),
                             tracking_object_name = reader.GetString(2),
                             database_name = reader.GetString(3),
                             data_hash = reader.GetString(4),
-                            data = reader.GetString(5),
-                            error_message = reader.GetString(6),
-                            timestamp = reader.IsDBNull(7) ? null : reader.GetString(7),
-                            attempts = reader.GetInt32(8),
-                            max_attempts = globalSettings.DeadLetterMaxReplayAttempts,
-                            next_attempt = reader.IsDBNull(9) ? null : reader.GetString(9),
-                            failed_targets = DeadLetterService.ParseTargets(reader.IsDBNull(10) ? null : reader.GetString(10))
+                            error_message = reader.GetString(5),
+                            timestamp = reader.IsDBNull(6) ? null : reader.GetString(6),
+                            attempts = reader.GetInt32(7),
+                            max_attempts = globalSettings.DeadLetterAutoReplayEnabled ? globalSettings.DeadLetterMaxReplayAttempts : 0,
+                            next_attempt = reader.IsDBNull(8) ? null : reader.GetString(8),
+                            failed_targets = DeadLetterService.ParseTargets(reader.IsDBNull(9) ? null : reader.GetString(9))
                         });
                     }
 
+                    var objectsCmd = conn.CreateCommand();
+                    objectsCmd.CommandText = "SELECT DISTINCT TrackingObjectName FROM DeadLetters ORDER BY TrackingObjectName";
+                    var objects = new List<string>();
+                    using var objectsReader = await objectsCmd.ExecuteReaderAsync();
+                    while (await objectsReader.ReadAsync())
+                        objects.Add(objectsReader.GetString(0));
+
                     return Results.Json(new
                     {
+                        objects,
                         total,
                         page,
                         page_size = pageSize,
@@ -862,6 +903,12 @@ try
                     return Results.Json(new { error = ex.Message, total = 0, page = 1, page_size = pageSize, total_pages = 0, data = Array.Empty<object>() });
                 }
             });
+
+            // The list omits payloads: one can be megabytes.
+            app.MapGet("/ui/api/deadletters/{id}", async (HttpContext context, string id, DeadLetterService deadLetters) =>
+                await deadLetters.GetAsync(id, context.RequestAborted) is { } record
+                    ? Results.Json(new { data = record.Data })
+                    : Results.NotFound(new { error = "Dead letter not found" }));
 
             app.MapGet("/ui/api/logs", async (int limit = 200, int offset = 0, string? level = null) =>
             {
@@ -879,45 +926,14 @@ try
                 if (!files.Any())
                     return Results.Json(new { file = (string?)null, total = 0, lines = Array.Empty<object>(), has_more = false });
 
-                var logPattern = new System.Text.RegularExpressions.Regex(
-                    @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[(\w{3})\] (.*)$");
-
-                var allEntries = new List<(string Timestamp, string Level, string Message)>();
+                var allEntries = new List<LogFile.Entry>();
                 string? lastFile = null;
 
                 foreach (var file in files)
                 {
                     try
                     {
-                        string content;
-                        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                        using (var sr = new StreamReader(stream))
-                        {
-                            content = await sr.ReadToEndAsync();
-                        }
-
-                        var rawLines = content.Split('\n');
-                        string? ts = null, lvl = null;
-                        var msgParts = new List<string>();
-
-                        foreach (var rawLine in rawLines)
-                        {
-                            var m = logPattern.Match(rawLine);
-                            if (m.Success)
-                            {
-                                if (ts != null)
-                                    allEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
-                                ts = m.Groups[1].Value;
-                                lvl = m.Groups[2].Value.ToUpper();
-                                msgParts = new List<string> { m.Groups[3].Value };
-                            }
-                            else if (ts != null && !string.IsNullOrWhiteSpace(rawLine))
-                            {
-                                msgParts.Add(rawLine.TrimEnd());
-                            }
-                        }
-                        if (ts != null)
-                            allEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
+                        allEntries.AddRange(await LogFile.ReadTailAsync(file));
 
                         lastFile ??= file;
                         if (allEntries.Count >= limit * 5) break;
@@ -929,12 +945,10 @@ try
                     }
                 }
 
-                // Newest first, sort by timestamp string (ISO-like format is lexicographically comparable)
-                allEntries.Sort((a, b) => string.CompareOrdinal(b.Timestamp, a.Timestamp));
-
                 var filtered = string.IsNullOrEmpty(level) || level.Equals("ALL", StringComparison.OrdinalIgnoreCase)
                     ? allEntries
-                    : allEntries.Where(e => e.Level.Equals(level, StringComparison.OrdinalIgnoreCase)).ToList();
+                    : allEntries.Where(e => e.Level.Equals(level, StringComparison.OrdinalIgnoreCase)
+                        || (e.Level == "FTL" && level.Equals("ERR", StringComparison.OrdinalIgnoreCase))).ToList();
 
                 var hasMore = offset + limit < filtered.Count;
                 var paged = filtered.Skip(offset).Take(limit).ToList();

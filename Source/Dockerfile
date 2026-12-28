@@ -36,7 +36,7 @@ RUN mkdir -p /app/environments /app/log /app/exports /app/data
 ENV ASPNETCORE_ENVIRONMENT=Production
 
 # state.db, sinkhole.db and .core files will be stored in /app/data
-ENV ChangeTracking__DataPath=/app/data
+ENV TRIGNIS_DATA_PATH=/app/data
 
 # Copy published output
 COPY --from=build /app/publish .

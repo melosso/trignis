@@ -1,70 +1,59 @@
 
-<!-- Detail Drawer -->
-<div class="drawer-backdrop" id="drawerBackdrop" data-click="closeDrawer"></div>
-<div class="drawer" id="drawer">
+<dialog class="drawer" id="drawer" aria-labelledby="drawerTitle">
   <div class="drawer-header">
-    <span class="drawer-title">Dead Letter</span>
-    <button class="btn-icon" data-click="closeDrawer">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-    </button>
+    <h2 id="drawerTitle">Dead letter</h2>
+    <button type="button" class="btn-icon" aria-label="Close" data-click="closeDrawer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <div class="drawer-body" id="drawerBody"></div>
-</div>
+  <div class="drawer-footer" id="drawerFooter"></div>
+</dialog>
 
-<main>
+<main class="fill">
   <div class="page-header">
-    <div class="page-title">
-      <h1 class="select-none">Dead Letters</h1>
-      <span class="badge badge-muted" id="totalCount"></span>
+    <div>
+      <h1 class="select-none">Dead letters</h1>
+      <div class="subtitle muted" id="totalCount"></div>
     </div>
     <div class="header-actions">
-      <input type="search" id="searchInput" placeholder="Search…" style="width:200px" data-input="debounceLoad">
-      <select id="objectFilter" data-change="load" data-args='[1]'>
-        <option value="">All objects</option>
-      </select>
-      <button class="btn btn-outline" data-click="reloadPage">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        Refresh
+      <button type="button" class="btn-icon" data-click="reloadPage" aria-label="Refresh" data-tippy-content="Refresh">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
-      <button class="btn btn-outline" id="purgeBtn" data-click="purgeFiltered"
-              title="Delete every dead letter matching the current filter">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-        Purge
-      </button>
+      <button type="button" class="btn btn-destructive" id="purgeBtn" data-click="purgeFiltered"
+              data-tippy-content="Delete every dead letter that matches the filter.">Purge</button>
     </div>
   </div>
 
-  <div class="table-wrapper" style="margin:0;border-radius:0;border-left:none;border-right:none;border-bottom:none;flex:1">
-    <div class="scroll-area">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Object</th>
-            <th>Database</th>
-            <th>Error</th>
-            <th>Timestamp</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody">
-          <tr><td colspan="5" class="empty-state">Loading…</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="pagination-container">
-      <div class="flex items-center gap-3">
-        <span class="pagination-info" id="pageInfo"></span>
-        <select id="pageSizeSelect" data-change="load" data-args='[1]'>
-          <option value="25">25 / page</option>
-          <option value="50" selected>50 / page</option>
-          <option value="100">100 / page</option>
-        </select>
-      </div>
-      <div class="pagination-controls">
-        <button class="btn btn-outline" id="prevBtn" data-click="prevPage">Previous</button>
-        <button class="btn btn-outline" id="nextBtn" data-click="nextPage">Next</button>
-      </div>
-    </div>
+  <div class="toolbar">
+    <label class="search-field">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="searchInput" placeholder="Search dead letters" aria-label="Search dead letters" maxlength="200" autocomplete="off" spellcheck="false" data-input="debounceLoad">
+    </label>
+    <select id="objectFilter" aria-label="Object" data-change="load" data-args='[1]'>
+      <option value="">All objects</option>
+    </select>
+  </div>
+
+  <div class="scroll-area">
+    <table class="table-letters">
+      <thead>
+        <tr><th>ID</th><th>Object</th><th>Database</th><th>Error</th><th>Time (UTC)</th></tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="5" class="empty-state">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pager">
+    <span class="muted" id="pageInfo"></span>
+    <label class="push muted" for="pageSizeSelect">Rows</label>
+    <select id="pageSizeSelect" data-change="load" data-args='[1]'>
+      <option value="25">25</option>
+      <option value="50" selected>50</option>
+      <option value="100">100</option>
+    </select>
+    <button type="button" class="btn-icon" id="prevBtn" data-click="prevPage" aria-label="Previous page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+    <button type="button" class="btn-icon" id="nextBtn" data-click="nextPage" aria-label="Next page"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
   </div>
 </main>
 
