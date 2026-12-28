@@ -17,7 +17,9 @@ function effectiveTheme() {
 function cycleTheme() {
   const theme = effectiveTheme() === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", theme);
-  try { localStorage.setItem("trignis_theme", theme); } catch {}
+  try {
+    localStorage.setItem("trignis_theme", theme);
+  } catch {}
   syncThemeToggle();
 }
 
@@ -26,9 +28,15 @@ function syncThemeToggle() {
   if (!btn) return;
   const theme = effectiveTheme();
   btn.dataset.mode = theme;
-  btn.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+  btn.setAttribute(
+    "aria-label",
+    theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+  );
   btn.title = btn.getAttribute("aria-label");
 }
 
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeToggle);
+matchMedia("(prefers-color-scheme: dark)").addEventListener(
+  "change",
+  syncThemeToggle,
+);
 document.addEventListener("DOMContentLoaded", syncThemeToggle);
