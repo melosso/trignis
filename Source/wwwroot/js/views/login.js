@@ -2,6 +2,12 @@ async function signIn() {
   const key = document.getElementById("apiKeyInput").value;
   const btn = document.getElementById("signInBtn");
   const err = document.getElementById("authError");
+  if (btn.disabled) return;
+  if (!key) {
+    err.textContent = "Enter your admin API key.";
+    err.style.display = "block";
+    return;
+  }
   err.style.display = "none";
   btn.classList.add("is-loading");
   btn.disabled = true;
@@ -22,14 +28,16 @@ async function signIn() {
     } else {
       // 429 carries a lockout message worth showing verbatim
       const body = await r.json().catch(() => null);
-      err.textContent = body?.error ?? "Invalid access key. Please try again.";
+      err.textContent =
+        body?.error ?? `Sign-in failed with status ${r.status}. Try again.`;
       err.style.display = "block";
       btn.classList.remove("is-loading");
       btn.disabled = false;
       document.getElementById("apiKeyInput").focus();
     }
   } catch (e) {
-    err.textContent = "Connection error — is the server running?";
+    err.textContent =
+      "Connection failed. Check that Trignis is running and retry.";
     err.style.display = "block";
     btn.classList.remove("is-loading");
     btn.disabled = false;

@@ -14,7 +14,7 @@ function boolItem(label, value, desc) {
 
 async function load() {
   try {
-    const d = await fetch("/ui/api/settings").then((r) => r.json());
+    const d = await getJson("/ui/api/settings");
     const g = d.global ?? {};
     const srv = d.server ?? {};
     const log = d.logging ?? {};

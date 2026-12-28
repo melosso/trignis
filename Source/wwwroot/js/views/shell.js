@@ -18,6 +18,15 @@ window.fetch = async (...args) => {
   return res;
 };
 
+// Throws on an error status and on an error body.
+async function getJson(url) {
+  const res = await fetch(url);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.error)
+    throw new Error(data?.error ?? `server returned status ${res.status}`);
+  return data;
+}
+
 // Double-submit: echo the session CSRF cookie back in a header. .NET URL-encodes cookie values, so decode to match what the server reads.
 function csrfToken() {
   const entry = document.cookie

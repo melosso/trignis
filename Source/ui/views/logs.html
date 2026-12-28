@@ -6,7 +6,7 @@
       <span class="page-subtitle" id="fileLabel"></span>
     </div>
     <div class="header-actions">
-      <button class="btn btn-outline" id="autoRefreshBtn" data-click="toggleAutoRefresh">
+      <button class="btn btn-outline" id="autoRefreshBtn" aria-pressed="false" data-click="toggleAutoRefresh">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         Auto-refresh
       </button>
@@ -19,14 +19,14 @@
 
   <div class="log-toolbar">
     <div class="log-level-btns">
-      <button class="log-level-btn active" id="btn-ALL" data-click="setLevel" data-args='["ALL"]'>ALL</button>
-      <button class="log-level-btn" id="btn-INF" data-click="setLevel" data-args='["INF"]'>INF</button>
-      <button class="log-level-btn" id="btn-WRN" data-click="setLevel" data-args='["WRN"]'>WRN</button>
-      <button class="log-level-btn" id="btn-ERR" data-click="setLevel" data-args='["ERR"]'>ERR</button>
-      <button class="log-level-btn" id="btn-DBG" data-click="setLevel" data-args='["DBG"]'>DBG</button>
+      <button class="log-level-btn active" aria-pressed="true" id="btn-ALL" data-click="setLevel" data-args='["ALL"]'>ALL</button>
+      <button class="log-level-btn" aria-pressed="false" id="btn-INF" data-click="setLevel" data-args='["INF"]'>INF</button>
+      <button class="log-level-btn" aria-pressed="false" id="btn-WRN" data-click="setLevel" data-args='["WRN"]'>WRN</button>
+      <button class="log-level-btn" aria-pressed="false" id="btn-ERR" data-click="setLevel" data-args='["ERR"]'>ERR</button>
+      <button class="log-level-btn" aria-pressed="false" id="btn-DBG" data-click="setLevel" data-args='["DBG"]'>DBG</button>
     </div>
     <div class="log-divider"></div>
-    <select id="limitSelect" data-change="resetAndLoad">
+    <select id="limitSelect" aria-label="Lines per load" data-change="load">
       <option value="100">100 lines</option>
       <option value="200" selected>200 lines</option>
       <option value="500">500 lines</option>

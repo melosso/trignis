@@ -19,12 +19,13 @@ function postJson(url, body) {
 }
 
 document.querySelectorAll(".nav-item").forEach((a) => {
-  if (a.getAttribute("href") === window.location.pathname)
+  if (a.getAttribute("href") === window.location.pathname) {
     a.classList.add("active");
+    a.setAttribute("aria-current", "page");
+  }
 });
 
-fetch("/ui/api/overview")
-  .then((r) => r.json())
+getJson("/ui/api/overview")
   .then((d) => {
     const v = (d.version ?? "").split("+")[0];
     if (d.auth_enabled === false)
@@ -32,6 +33,11 @@ fetch("/ui/api/overview")
     document.getElementById("sidebarVersion").textContent = v ? `v${v}` : "";
   })
   .catch(() => {});
+
+// A click on the backdrop targets the dialog itself.
+document.addEventListener("click", (e) => {
+  if (e.target.tagName === "DIALOG") e.target.close();
+});
 
 function logout() {
   fetch("/ui/api/auth/logout", {

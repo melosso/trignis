@@ -9,7 +9,7 @@ async function load() {
 
 async function loadOverview() {
   try {
-    const d = await fetch("/ui/api/overview").then((r) => r.json());
+    const d = await getJson("/ui/api/overview");
     document.getElementById("statEnvs").textContent =
       d.environment_count ?? "-";
     document.getElementById("statObjects").textContent =
@@ -32,7 +32,7 @@ async function loadOverview() {
 
 async function loadHealth() {
   try {
-    const d = await fetch("/health").then((r) => r.json());
+    const d = await getJson("/health");
     document.getElementById("healthStatus").textContent = d.status ?? "-";
     document.getElementById("healthUptime").textContent = d.uptime ?? "-";
     document.getElementById("healthVersion").textContent =
@@ -52,7 +52,7 @@ async function loadHealth() {
 async function loadConnections() {
   const el = document.getElementById("connHealthBody");
   try {
-    const d = await fetch("/health/connections").then((r) => r.json());
+    const d = await getJson("/health/connections");
     const entries = Object.entries(d);
     if (!entries.length) {
       paint(
@@ -98,7 +98,7 @@ function reltime(iso) {
 async function loadSyncState() {
   const body = document.getElementById("syncBody");
   try {
-    const d = await fetch("/health/state").then((r) => r.json());
+    const d = await getJson("/health/state");
     const envs = d.environments ?? [];
     const totalObjs = envs.reduce((n, e) => n + (e.objects?.length ?? 0), 0);
     document.getElementById("syncCount").textContent =
@@ -108,7 +108,7 @@ async function loadSyncState() {
       const objs = env.objects ?? [];
       const header = html`<tr class="sync-env-row">
         <td colspan="4">
-          <span class="badge badge-muted">${env.name}</span>
+          <strong>${env.name}</strong>
           <span class="muted" style="font-size:0.75rem;margin-left:0.5rem"
             >${objs.length} object${objs.length !== 1 ? "s" : ""}</span
           >
@@ -174,7 +174,7 @@ async function resetSync(envName, objectName) {
     }
     await loadSyncState();
   } catch (e) {
-    alert("Reset failed — is the server running?");
+    alert("Reset failed. Check that Trignis is running and retry.");
   }
 }
 
