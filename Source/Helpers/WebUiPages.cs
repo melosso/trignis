@@ -1,27 +1,19 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 
 namespace Trignis.Helpers;
 
 /// <summary>
-/// Composes _shell.html, views/{page}.html and _footer.html into one document. Templates are outside wwwroot: the static file middleware cannot serve them. Page names resolve through <see cref="Titles"/>: no request value reaches the filesystem.
+/// Composes _shell.html, views/{page}.html and _footer.html into one document. Templates are outside wwwroot: the static file middleware cannot serve them. Page names resolve through <see cref="Pages"/>: no request value reaches the filesystem.
 /// </summary>
 internal static partial class WebUiPages
 {
-    public static readonly IReadOnlyDictionary<string, string> Titles = new Dictionary<string, string>
-    {
-        ["dashboard"] = "Dashboard",
-        ["environments"] = "Environments",
-        ["settings"] = "Settings",
-        ["deadletters"] = "Dead Letters",
-        ["logs"] = "Logs"
-    };
+    public static readonly IReadOnlyList<string> Pages = ["dashboard", "environments", "settings", "deadletters", "logs"];
 
-    public static IResult Compose(string uiRoot, string page, string title, string version)
+    public static IResult Compose(string uiRoot, string page, string version)
     {
         var shellPath = Path.Combine(uiRoot, "_shell.html");
         var viewPath = Path.Combine(uiRoot, "views", $"{page}.html");
@@ -31,7 +23,6 @@ internal static partial class WebUiPages
             return Results.NotFound();
 
         var html = File.ReadAllText(shellPath)
-                .Replace("<!-- PAGE_TITLE -->", HtmlEncoder.Default.Encode($"{title} · Trignis"))
             + File.ReadAllText(viewPath)
             + (File.Exists(footerPath) ? File.ReadAllText(footerPath) : "\n</body>\n</html>\n");
 

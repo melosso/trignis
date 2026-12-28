@@ -690,12 +690,10 @@ try
             app.MapGet("/ui", () => Results.Redirect("/ui/dashboard"));
 
             // Clean URLs: compose pages at /ui/{page} and redirect /ui/{page}.html → /ui/{page}
-            foreach (var (page, title) in WebUiPages.Titles)
+            foreach (var page in WebUiPages.Pages)
             {
-                var p = page;
-                var t = title;
-                app.MapGet($"/ui/{p}", () => WebUiPages.Compose(uiRoot, p, t, uiVersion));
-                app.MapGet($"/ui/{p}.html", () => Results.Redirect($"/ui/{p}"));
+                app.MapGet($"/ui/{page}", () => WebUiPages.Compose(uiRoot, page, uiVersion));
+                app.MapGet($"/ui/{page}.html", () => Results.Redirect($"/ui/{page}"));
             }
 
             app.MapGet("/ui/api/overview", async (DeadLetterQueueMonitor dlqMonitor) =>
