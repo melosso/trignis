@@ -906,50 +906,14 @@ try
                 if (!files.Any())
                     return Results.Json(new { file = (string?)null, total = 0, lines = Array.Empty<object>(), has_more = false });
 
-                var logPattern = new System.Text.RegularExpressions.Regex(
-                    @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[(\w{3})\] (.*)$");
-
-                var allEntries = new List<(string Timestamp, string Level, string Message)>();
+                var allEntries = new List<LogFile.Entry>();
                 string? lastFile = null;
 
                 foreach (var file in files)
                 {
                     try
                     {
-                        string content;
-                        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                        using (var sr = new StreamReader(stream))
-                        {
-                            content = await sr.ReadToEndAsync();
-                        }
-
-                        var rawLines = content.Split('\n');
-                        var fileEntries = new List<(string Timestamp, string Level, string Message)>();
-                        string? ts = null, lvl = null;
-                        var msgParts = new List<string>();
-
-                        foreach (var rawLine in rawLines)
-                        {
-                            var m = logPattern.Match(rawLine);
-                            if (m.Success)
-                            {
-                                if (ts != null)
-                                    fileEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
-                                ts = m.Groups[1].Value;
-                                lvl = m.Groups[2].Value.ToUpper();
-                                msgParts = new List<string> { m.Groups[3].Value };
-                            }
-                            else if (ts != null && !string.IsNullOrWhiteSpace(rawLine))
-                            {
-                                msgParts.Add(rawLine.TrimEnd());
-                            }
-                        }
-                        if (ts != null)
-                            fileEntries.Add((ts, lvl ?? "INF", string.Join("\n", msgParts).TrimEnd()));
-
-                        // Files and entries: newest first.
-                        fileEntries.Reverse();
-                        allEntries.AddRange(fileEntries);
+                        allEntries.AddRange(await LogFile.ReadTailAsync(file));
 
                         lastFile ??= file;
                         if (allEntries.Count >= limit * 5) break;
