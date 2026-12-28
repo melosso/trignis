@@ -47,7 +47,7 @@ Dead letters are unique per source and payload hash. The same payload failing re
 
 Rows older than `DeadletterRetentionDays` (default 30) are purged at startup and every 24 hours after.
 
-Trignis compacts `sinkhole.db` if at least 10 MB and a quarter of the file is unused, and no dead letter was added in the last hour. It checks every `DeadLetterCheckIntervalMinutes`.
+Trignis compacts `sinkhole.db` at most once every seven days, if at least 10 MB and a quarter of the file is unused, and no dead letter was added in the last hour. It checks every `DeadLetterCheckIntervalMinutes`.
 
 ```json
 {
