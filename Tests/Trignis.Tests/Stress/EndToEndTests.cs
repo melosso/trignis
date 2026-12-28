@@ -118,7 +118,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         await mssql.InsertAsync(5);
         await postgres.InsertAsync(4);
         await WaitUntil(() => sink.Accepted.Count >= 9, "first delivery");
-        await Expect(anonymous, HttpMethod.Get, "/health/state/e2e", HttpStatusCode.OK);
+        // State is saved after delivery.
+        await WaitUntil(async () => (await anonymous.GetAsync("/health/state/e2e")).IsSuccessStatusCode, "saved sync state");
         await Expect(anonymous, HttpMethod.Get, "/health/state/missing", HttpStatusCode.NotFound);
         await WaitUntil(() => Directory.Exists(Path.Combine(app.Dir, "exports")) && Directory.GetFiles(Path.Combine(app.Dir, "exports"), "*.json", SearchOption.AllDirectories).Length > 0, "file export");
 
