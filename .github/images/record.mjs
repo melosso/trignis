@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { openSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 
-const { WORK, BASE_URL, HOOK_PORT, ADMIN_KEY, ENGINE } = process.env;
+const { WORK, BASE_URL, HOOK_PORT, ADMIN_KEY, ENGINE, DB } = process.env;
 const fps = 25;
 const view = { width: 960, height: 593 };
 
@@ -36,10 +36,12 @@ const get = async (path) => (await context.request.get(BASE_URL + path)).json();
 const sql = (statement) =>
     execFileSync(ENGINE, ['exec', 'trignis-record', 'psql', '-h', '127.0.0.1', '-U', 'postgres', 'demo', '-c', statement], { encoding: 'utf8' }).trim();
 
-await until('first sync', async () => {
-    const { environments } = await get('/health/state');
-    return environments.flatMap((environment) => environment.objects).length === 3;
-});
+const synced = (count) =>
+    until(`${count} synced objects`, async () => {
+        const { environments } = await get('/health/state');
+        return environments.flatMap((environment) => environment.objects).length === count;
+    });
+await synced(1);
 const { csrf } = await get('/ui/api/auth/csrf');
 const signIn = await context.request.post(`${BASE_URL}/ui/api/auth`, { data: { csrf, apiKey: ADMIN_KEY } });
 assert.ok(signIn.ok(), `sign in: ${signIn.status()}`);
@@ -48,6 +50,11 @@ await context.addInitScript(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync('.accordion { flex-shrink: 0 } h1 { white-space: nowrap } #searchInput { display: none }');
     document.adoptedStyleSheets = [sheet];
+    // a release number dates the recording
+    new MutationObserver(() => {
+        for (const label of document.querySelectorAll('#versionLabel, #sidebarVersion, #healthVersion'))
+            if (/\d/.test(label.textContent)) label.textContent = 'Latest';
+    }).observe(document, { childList: true, subtree: true });
 });
 const dashboard = await context.newPage();
 const terminal = await context.newPage();
@@ -93,6 +100,53 @@ const type = async (text, pace = 64) => {
 const button = (name) => page.getByRole('button', { name, exact: true }).and(page.locator(':visible')).first();
 const nav = (name) => page.locator('.nav-item').filter({ hasText: name });
 
+const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// Config file: one source, two tables, two destinations
+const config = `provider: postgres
+databases:
+  shop: "${DB}"
+
+tables:
+  - name: Items
+    database: shop
+    table: public.items
+    procedure: web.get_items_sync
+  - name: Orders
+    database: shop
+    table: public.orders
+    procedure: web.get_orders_sync
+
+destinations:
+  - name: archive
+    type: file
+    path: "exports/{object}/changes-{timestamp}.json"
+  - name: webshop-api
+    type: http
+    url: "http://webshop.localhost:${HOOK_PORT}/api/changes"
+`;
+const shown = config.replace(DB, 'Host=db;Database=shop;Username=trignis;Password=********').replace(`.localhost:${HOOK_PORT}`, '.example');
+const editor = await context.newPage();
+page = editor;
+await editor.setContent(`<!doctype html><style>
+body { margin: 0; background: #17181d; color: #ececf1; font: 16px/1.5 'IBM Plex Mono', 'Cascadia Code', 'DejaVu Sans Mono', monospace; }
+header { padding: 9px 30px; background: #22242b; font-size: 15px; } header i { font-style: normal; color: #a3a5b1; float: right }
+pre { margin: 0; padding: 14px 30px; font: inherit } b { color: #f3a79d; font-weight: 400 } u { text-decoration: none; background: #ececf1 }
+</style><header>environments/webshop.yaml<i></i></header><pre></pre>`);
+const lines = shown.trimEnd().split('\n').map((line) => escape(line).replace(/^([ -]*)(\w+:)/, '$1<b>$2</b>'));
+for (let count = 0; count <= lines.length; count++) {
+    await editor.locator('pre').evaluate((node, html) => (node.innerHTML = html), lines.slice(0, count).join('\n') + '<u> </u>');
+    await snap(0, 0);
+    hold(count ? 130 : 600);
+}
+hold(900);
+writeFileSync('environments/webshop.yaml', config);
+await synced(3);
+await editor.locator('header i').evaluate((node) => (node.textContent = 'Saved'));
+await snap(160);
+hold(1900);
+page = terminal;
+
 // Terminal: change one row, read the exported file
 await terminal.setContent(`<!doctype html><style>
 body { margin: 0; background: #17181d; color: #ececf1; }
@@ -101,7 +155,6 @@ b { color: #f3a79d; font-weight: 400 } i { font-style: normal; color: #a3a5b1 } 
 </style><pre></pre>`);
 let printed = '';
 const print = (html) => terminal.locator('pre').evaluate((node, value) => (node.innerHTML = value), (printed += html) + '<u> </u>');
-const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const command = async (text) => {
     for (const key of text) {
         await print(escape(key));
@@ -116,18 +169,17 @@ const answer = async (text) => {
 };
 const statement = "UPDATE items SET price = 24.50 WHERE sku = 'CB-2041'";
 await print('<b>$</b> ');
-await snap();
+await snap(260);
 hold(700);
 await command(`psql -c "${statement}"`);
-const before = readdirSync('exports/Items');
 await answer(sql(statement));
-const file = await until('export file', async () => readdirSync('exports/Items').find((name) => name.endsWith('.json') && !before.includes(name)));
+const file = await until('export file', async () => existsSync('exports/Items') && readdirSync('exports/Items').find((name) => name.endsWith('.json')));
 hold(1100);
 await command(`cat exports/Items/${file}`);
 await answer(readFileSync(`exports/Items/${file}`, 'utf8').trim());
 hold(2200);
 
-// Dashboard: position per table, then the environment
+// Dashboard: position per table
 page = dashboard;
 await until('connection check', async () => {
     await page.goto(`${BASE_URL}/ui/dashboard`);
@@ -140,13 +192,6 @@ hold(1500);
 await page.locator('main .card').last().scrollIntoViewIfNeeded();
 await snap(300);
 hold(1900);
-await click(nav('Environments'), 200, 900);
-hold(300);
-await click(page.locator('.accordion-trigger').filter({ hasText: 'webshop' }), 200, 600);
-hold(1500);
-await page.getByText('webshop-api').first().scrollIntoViewIfNeeded();
-await snap(300);
-hold(1700);
 
 // Dead letter: the webshop was down for one change
 webshop = 503;
@@ -179,7 +224,10 @@ await click(button('Replay'), 200, 1200);
 await page.getByText('No dead letters found').waitFor();
 await snap(160);
 hold(1900);
-const open = (tab) => tab.locator('.accordion-trigger').filter({ hasText: 'webshop' }).click();
+const open = async (tab) => {
+    await tab.locator('.accordion-trigger').filter({ hasText: 'webshop' }).click();
+    await tab.getByText('webshop-api').scrollIntoViewIfNeeded();
+};
 await still('screenshot', '/ui/dashboard');
 await still('screenshot-environments', '/ui/environments', open);
 await still('screenshot-site', '/ui/dashboard');

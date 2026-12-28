@@ -24,21 +24,26 @@ for _ in $(seq 1 60); do "$ENGINE" exec trignis-record pg_isready -q -h 127.0.0.
 
 DB="Host=127.0.0.1;Port=$("$ENGINE" port trignis-record 5432 | head -1 | sed 's/.*://');Username=postgres;Password=demo;Database=demo"
 rm -rf "$WORK/app/environments"; mkdir "$WORK/app/environments"
-environment() {
-  local name=$1; shift
-  printf 'provider: postgres\ndatabases:\n  shop: "%s"\npolling:\n  interval: 5s\nretry:\n  count: 0\ntables:\n' "$DB"
-  for object in "$@"; do
-    printf '  - name: %s\n    database: shop\n    table: public.%s\n    procedure: web.get_%s_sync\n    initial_sync: full\n' "$object" "${object,,}" "${object,,}"
-  done
-  printf 'destinations:\n  - name: archive\n    type: file\n    path: "exports/{object}/changes-{timestamp}.json"\n'
-  printf '  - name: %s-api\n    type: http\n    url: "http://%s.localhost:%s/api/changes"\n    auth:\n      type: bearer\n      token: recording\n' "$name" "$name" "$HOOK_PORT"
-}
-environment webshop Items Orders > "$WORK/app/environments/webshop.yaml"
-environment wholesale Customers > "$WORK/app/environments/wholesale.yaml"
+export DB
+cat > "$WORK/app/environments/wholesale.yaml" <<YAML
+provider: postgres
+databases:
+  shop: "$DB"
+tables:
+  - name: Customers
+    database: shop
+    table: public.customers
+    procedure: web.get_customers_sync
+destinations:
+  - name: wholesale-api
+    type: http
+    url: "http://wholesale.localhost:$HOOK_PORT/api/changes"
+YAML
 
 cp "$OUT/record.mjs" "$CACHE/record.mjs"
 cd "$WORK/app"
 export Health__Port=$PORT Health__Host=127.0.0.1 Trignis__AdminApiKey=$ADMIN_KEY ChangeTracking__GlobalSettings__DeadLetterAutoReplayEnabled=false
+export ChangeTracking__GlobalSettings__PollingIntervalSeconds=5 ChangeTracking__GlobalSettings__RetryCount=0
 export TRIGNIS_ENCRYPTION_KEY=recording-encryption-key-recording-encryption-key
 node "$CACHE/record.mjs"
 
