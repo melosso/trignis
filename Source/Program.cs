@@ -296,6 +296,9 @@ try
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
             "require-trusted-types-for 'script'; trusted-types lit-html");
+        // Pages and data must not reappear after logout.
+        if (context.Request.Path.StartsWithSegments("/ui"))
+            headers.CacheControl = "no-store";
         await next();
     });
 
