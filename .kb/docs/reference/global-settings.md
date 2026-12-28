@@ -151,7 +151,7 @@ If a reverse proxy serves the dashboard: set `Host` to `*`. With `Host` set to `
 The credential for signing in to the dashboard, and the passphrase the UI asks for again before you [pause an environment](/guide/dashboard#pausing-change-tracking). Leaving it empty turns authentication off entirely, which is convenient on a laptop and unwise anywhere else.
 
 ::: danger
-Trignis ships with a placeholder value here. Please change it before the port is reachable by anyone else.
+Trignis ships with a public placeholder value here. Sign-in is blocked until you replace it.
 :::
 
 ## Windows:UseEventLog

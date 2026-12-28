@@ -79,13 +79,13 @@ Day to day this stays out of your way. Values with a `PWENC:` prefix are left un
 
 ## Dashboard access
 
-Signing in to the dashboard uses `Trignis:AdminApiKey`. Trignis exchanges it for a session cookie good for 24 hours, signed with ASP.NET Core Data Protection. The signing keys are kept under `.core/dp-keys`, which is why your session survives a service restart rather than logging everyone out on every deploy.
+Signing in to the dashboard uses `Trignis:AdminApiKey`. Trignis exchanges it for a session cookie good for 24 hours, signed with ASP.NET Core Data Protection. The signing keys are kept encrypted under `.core/dp-keys`, which is why your session survives a service restart rather than logging everyone out on every deploy.
 
 The same key is asked for a second time before you [pause an environment](/guide/dashboard#pausing-change-tracking), since a paused environment exports nothing and raises no error.
 
 A few protections sit on the sign-in route:
 
-- **Lockout.** Ten failed attempts from one address lock it out for 30 minutes, and a correct key is refused while the lockout stands. For reverse proxy deployments, set [`WebHost:TrustedProxies`](/reference/global-settings#webhost) to count failures per client address.
+- **Lockout.** Ten failed attempts from one address lock it out for 30 minutes, and a correct key is refused while the lockout stands. A hundred failed attempts within 10 minutes, over all addresses, block sign-in for everyone until those 10 minutes end. Open sessions keep working. For reverse proxy deployments, set [`WebHost:TrustedProxies`](/reference/global-settings#webhost) to count failures per client address.
 - **CSRF.** Signing in needs a one-time token from `/ui/api/auth/csrf`, which is consumed as it is used.
 - **Double submit.** Mutating calls echo the session CSRF cookie back in an `X-CSRF-Token` header, so a request forged from another site cannot succeed.
 
