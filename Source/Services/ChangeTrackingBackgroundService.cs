@@ -431,7 +431,7 @@ public class ChangeTrackingBackgroundService : BackgroundService
 
     private async Task ProcessChangesForObjectAsync(EnvironmentConfig environment, TrackingObject trackingObject, CancellationToken stoppingToken)
     {
-        _logger.LogInformation($"[{environment.Name}] Processing changes for {trackingObject.Name} ({trackingObject.TableName})...");
+        _logger.LogDebug($"[{environment.Name}] Processing changes for {trackingObject.Name} ({trackingObject.TableName})...");
 
         if (!environment.ConnectionStrings.TryGetValue(trackingObject.Database, out var connectionString))
         {
@@ -471,7 +471,7 @@ public class ChangeTrackingBackgroundService : BackgroundService
         else if (doc.RootElement.TryGetProperty("Data", out var data)
             && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
         {
-            _logger.LogInformation($"[{environment.Name}]  ├─ Found {data.GetArrayLength()} changes at version {version}.");
+            _logger.LogInformation($"[{environment.Name}] Found {data.GetArrayLength()} change(s) for {trackingObject.Name} at version {version}");
 
             stoppingToken.ThrowIfCancellationRequested();
 
