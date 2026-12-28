@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using System.IO;
 using Serilog;
-using Serilog.Sinks.EventLog;
 using Trignis.Helpers;
 using System;
 using System.Threading.Tasks;
