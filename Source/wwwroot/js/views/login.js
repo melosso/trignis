@@ -4,7 +4,7 @@ async function signIn() {
   const err = document.getElementById("authError");
   if (btn.disabled) return;
   if (!key) {
-    err.textContent = "Enter your admin API key.";
+    err.textContent = "Enter the admin API key.";
     err.style.display = "block";
     return;
   }

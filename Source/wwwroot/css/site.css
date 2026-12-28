@@ -572,7 +572,16 @@ input[type="password"]:not(:placeholder-shown) {
 }
 .settings-section p {
   margin-top: 0.25rem;
+}
+.settings-section > :first-child p {
   max-width: 34ch;
+}
+.settings-item p {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+}
+.settings-item > span {
+  text-align: right;
 }
 .settings-item:first-child {
   padding-top: 0;
@@ -909,7 +918,7 @@ kbd {
   .settings-section {
     grid-template-columns: minmax(0, 1fr);
   }
-  .settings-section p {
+  .settings-section > :first-child p {
     max-width: none;
   }
 }

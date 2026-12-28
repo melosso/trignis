@@ -52,7 +52,7 @@ async function loadConnections() {
     const d = await getJson("/health/connections");
     const entries = Object.entries(d);
     if (!entries.length) {
-      paint(el, html`<span class="muted">No connections monitored</span>`);
+      paint(el, html`<span class="muted">No connections to check.</span>`);
       return;
     }
     paint(
@@ -76,7 +76,7 @@ async function loadConnections() {
       </dl>`,
     );
   } catch (e) {
-    paint(el, html`<span class="muted">Health endpoint unavailable</span>`);
+    paint(el, html`<span class="muted">Could not load the connections.</span>`);
   }
 }
 
@@ -120,7 +120,7 @@ async function loadSyncState() {
               <button
                 class="btn btn-ghost btn-sm"
                 @click=${() => resetSync(env.name, obj.object_name)}
-                title="Clear the stored version so the next cycle re-initialises this object"
+                title="Forget the last version and sync this object again."
               >
                 Reset
               </button>
@@ -135,14 +135,16 @@ async function loadSyncState() {
       rows.length
         ? html`${rows}`
         : html`<tr>
-            <td colspan="4" class="empty-state">No objects tracked yet</td>
+            <td colspan="4" class="empty-state">No objects tracked yet.</td>
           </tr>`,
     );
   } catch (e) {
     paint(
       body,
       html`<tr>
-        <td colspan="4" class="empty-state muted">Sync state unavailable</td>
+        <td colspan="4" class="empty-state muted">
+          Could not load the sync state.
+        </td>
       </tr>`,
     );
   }
@@ -150,9 +152,8 @@ async function loadSyncState() {
 
 async function resetSync(envName, objectName) {
   const confirmed = confirm(
-    `Reset sync state for "${objectName}" in ${envName}?\n\n` +
-      `The stored version is cleared. On the next cycle the object re-initialises using its ` +
-      `InitialSyncMode. "Full" replays every row, which can be a large export.`,
+    `Reset "${objectName}" in ${envName}? Trignis forgets its last version. ` +
+      `With initial sync "Full", every row is exported again.`,
   );
   if (!confirmed) return;
 
@@ -162,7 +163,7 @@ async function resetSync(envName, objectName) {
     );
     if (!r.ok) {
       const body = await r.json().catch(() => null);
-      alert(body?.error ?? "Reset failed.");
+      alert(body?.error ?? "Reset failed. Check the logs.");
       return;
     }
     await loadSyncState();

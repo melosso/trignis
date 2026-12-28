@@ -400,7 +400,7 @@ try
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
                     webUiAuth.RecordFailedSignIn(clientIp);
-                    return Results.Json(new { error = "Invalid API key" }, statusCode: 401);
+                    return Results.Json(new { error = "Incorrect admin API key." }, statusCode: 401);
                 }
 
                 webUiAuth.ClearFailedAttempts(clientIp);
@@ -491,7 +491,7 @@ try
                     webUiAuth.RecordFailedAttempt(attempts);
                     Log.Warning("Rejected a pause request from {Ip}: wrong passphrase", clientIp);
                     // The browser treats 401 as an expired session.
-                    return Results.Json(new { error = "Incorrect passphrase" }, statusCode: 403);
+                    return Results.Json(new { error = "Incorrect admin API key." }, statusCode: 403);
                 }
 
                 webUiAuth.ClearFailedAttempts(attempts);

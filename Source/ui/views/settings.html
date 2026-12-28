@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h1 class="select-none">Settings</h1>
-      <div class="subtitle muted">Read-only</div>
+      <div class="subtitle muted">Read-only. Change these in appsettings.json or environment variables.</div>
     </div>
     <div class="header-actions">
       <button type="button" class="btn-icon" data-click="load" aria-label="Refresh" data-tippy-content="Refresh">
@@ -15,28 +15,28 @@
   <section class="settings-section">
     <div>
       <h2>Change tracking</h2>
-      <p class="muted">Defaults for every environment. An environment file can set its own polling, export and retry values.</p>
+      <p class="muted">Defaults for every environment. An environment file can override polling, exports and retries.</p>
     </div>
     <div id="globalSettingsBody"><span class="muted">Loading…</span></div>
   </section>
   <section class="settings-section">
     <div>
       <h2>Dead letters</h2>
-      <p class="muted">How long failed exports are kept, and when Trignis warns you that too many are waiting.</p>
+      <p class="muted">Exports that still failed after every retry.</p>
     </div>
     <div id="dlqBody"><span class="muted">Loading…</span></div>
   </section>
   <section class="settings-section">
     <div>
       <h2>Server</h2>
-      <p class="muted">The installed version, the address this dashboard and the health checks listen on, and how long health results are reused.</p>
+      <p class="muted">Release, network address and health checks.</p>
     </div>
     <div id="serverBody"><span class="muted">Loading…</span></div>
   </section>
   <section class="settings-section">
     <div>
       <h2>Logging</h2>
-      <p class="muted">The lowest level that is written, and the places where log lines are sent.</p>
+      <p class="muted">What Trignis writes, and where.</p>
     </div>
     <div id="loggingBody"><span class="muted">Loading…</span></div>
   </section>

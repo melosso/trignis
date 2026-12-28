@@ -62,7 +62,7 @@ async function load(append = false) {
       paint(
         viewer,
         html`<div class="log-line">
-          <span class="log-msg muted">No log entries found</span>
+          <span class="log-msg muted">No log entries found.</span>
         </div>`,
       );
       return;

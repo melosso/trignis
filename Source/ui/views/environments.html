@@ -20,23 +20,22 @@
   <h2 id="pauseTitle">Pause change tracking</h2>
   <div>
     <p>
-      This stops Trignis reading and exporting changes for <strong id="pauseTarget"></strong>.
-      It does not stop the source database recording them.
+      Trignis stops exporting changes for <strong id="pauseTarget"></strong>.
+      The source database keeps recording them.
     </p>
 
     <ul>
-      <li>Downstream systems stop receiving data. But beware, <strong>nothing will report an error.</strong></li>
-      <li>The processed version stops advancing, so the backlog grows for as long as this lasts.</li>
-      <li>On SQL Server, a pause longer than <code>CHANGE_RETENTION</code> ages the backlog out and forces a full resync.</li>
-      <li>On PostgreSQL, the outbox table keeps growing and cannot be trimmed past the stored version.</li>
-      <li>The pause survives restarts and config reloads. It only ends when someone resumes it here.</li>
+      <li>Receivers get no new data. <strong>No error is reported.</strong></li>
+      <li>Changes pile up until you resume, also after a restart.</li>
+      <li>SQL Server: a pause longer than <code>CHANGE_RETENTION</code> forces a full sync.</li>
+      <li>PostgreSQL: the outbox table keeps growing.</li>
     </ul>
 
     <label class="field-label" for="pauseReason">Reason (optional)</label>
     <input id="pauseReason" type="text" placeholder="Migrating the warehouse" maxlength="500" data-enter="confirmPause" />
 
     <div id="pausePassphraseRow">
-      <label class="field-label" for="pausePassphrase">Enter your authentication key</label>
+      <label class="field-label" for="pausePassphrase">Admin API key</label>
       <input id="pausePassphrase" type="password" autocomplete="current-password" data-enter="confirmPause" />
     </div>
 

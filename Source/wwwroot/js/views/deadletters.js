@@ -57,7 +57,7 @@ async function load(page = 1) {
       paint(
         body,
         html`<tr>
-          <td colspan="5" class="empty-state">No dead letters found</td>
+          <td colspan="5" class="empty-state">No dead letters found.</td>
         </tr>`,
       );
       return;
@@ -237,7 +237,9 @@ async function runDrawerAction(buttonId, url, busyLabel) {
       ?.map((f) => `${f.target}: ${f.message}`)
       .join("; ");
     showDrawerError(
-      detail ? `${body.error}. ${detail}` : (body?.error ?? "Action failed."),
+      detail
+        ? `${body.error}. ${detail}`
+        : (body?.error ?? "Action failed. Check the logs."),
     );
   } catch (e) {
     if (btn.isConnected)
@@ -259,12 +261,7 @@ function replayDeadLetter(id) {
 }
 
 function discardDeadLetter(id) {
-  if (
-    !confirm(
-      "Discard this dead letter? The payload is deleted and cannot be replayed.",
-    )
-  )
-    return;
+  if (!confirm("Discard this dead letter? This cannot be undone.")) return;
   runDrawerAction(
     "discardBtn",
     `/ui/api/deadletters/${id}/discard`,
@@ -280,10 +277,7 @@ async function purgeFiltered() {
       ? "every dead letter matching the current filter"
       : "ALL dead letters";
 
-  if (
-    !confirm(`Purge ${scope}? The payloads are deleted and cannot be replayed.`)
-  )
-    return;
+  if (!confirm(`Purge ${scope}? This cannot be undone.`)) return;
 
   const params = new URLSearchParams();
   if (search) params.set("search", search);
@@ -295,7 +289,7 @@ async function purgeFiltered() {
     const r = await postJson(`/ui/api/deadletters/purge?${params}`);
     const body = await r.json().catch(() => null);
     if (!r.ok) {
-      alert(body?.error ?? "Purge failed.");
+      alert(body?.error ?? "Purge failed. Check the logs.");
       return;
     }
     loadNav();

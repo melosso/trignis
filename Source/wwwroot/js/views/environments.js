@@ -70,7 +70,9 @@ function renderList() {
             </tbody>
           </table>
         </div>`
-      : html`<div class="empty-state">No environments configured</div>`,
+      : html`<div class="empty-state">
+          No environments yet. Add a .yaml file to the environments folder.
+        </div>`,
   );
 }
 
@@ -198,7 +200,7 @@ function renderDetail(env) {
                   ? objects.map((o) => objectRow(env, o))
                   : html`<tr>
                       <td colspan="7" class="empty-state">
-                        No tracking objects
+                        No tracking objects.
                       </td>
                     </tr>`
               }
@@ -241,7 +243,7 @@ function renderDetail(env) {
                         </tr>`,
                     )
                   : html`<tr>
-                      <td colspan="4" class="empty-state">No endpoints</td>
+                      <td colspan="4" class="empty-state">No endpoints.</td>
                     </tr>`
               }
             </tbody>
@@ -311,7 +313,7 @@ async function confirmPause() {
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      err.textContent = body.error ?? `Failed with status ${res.status}`;
+      err.textContent = body.error ?? "Pause failed. Check the logs.";
       err.style.display = "block";
       return;
     }
@@ -334,7 +336,7 @@ async function resumeScope(environment, objectName) {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      alert(body.error ?? `Failed to resume (status ${res.status})`);
+      alert(body.error ?? "Resume failed. Check the logs.");
       return;
     }
     await load();
