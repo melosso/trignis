@@ -245,10 +245,36 @@ public class DeadLetterService
             ParseTargets(reader.IsDBNull(6) ? null : reader.GetString(6)));
     }
 
+    /// <summary>Returns each environment and destination set that has rows due for replay.</summary>
+    public async Task<IReadOnlyList<(string Environment, string? FailedTargets)>> GetDueGroupsAsync(int maxAttempts, CancellationToken cancellationToken = default)
+    {
+        using var conn = new SqliteConnection(_sinkholeConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var command = conn.CreateCommand();
+        command.CommandText = @"
+            SELECT DISTINCT EnvironmentName, FailedTargets
+            FROM DeadLetters
+            WHERE Attempts < @maxAttempts
+              AND (NextAttempt IS NULL OR NextAttempt <= @now)
+              AND EnvironmentName IS NOT NULL
+        ";
+        command.Parameters.AddWithValue("@maxAttempts", maxAttempts);
+        command.Parameters.AddWithValue("@now", DateTime.UtcNow);
+
+        var groups = new List<(string, string?)>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            groups.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
+
+        return groups;
+    }
+
     /// <summary>
     /// Returns rows with elapsed backoff and remaining attempts, oldest first. Rows at <paramref name="maxAttempts"/> are excluded and require a manual replay or discard.
     /// </summary>
-    public async Task<IReadOnlyList<DeadLetterRecord>> GetDueForReplayAsync(int maxAttempts, int limit, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<DeadLetterRecord>> GetDueForReplayAsync(
+        int maxAttempts, int limit, CancellationToken cancellationToken = default, (string Environment, string? FailedTargets)? group = null)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -260,9 +286,12 @@ public class DeadLetterService
             WHERE Attempts < @maxAttempts
               AND (NextAttempt IS NULL OR NextAttempt <= @now)
               AND EnvironmentName IS NOT NULL
+              AND (@environment IS NULL OR (EnvironmentName = @environment AND FailedTargets IS @targets))
             ORDER BY Timestamp
             LIMIT @limit
         ";
+        command.Parameters.AddWithValue("@environment", (object?)group?.Environment ?? DBNull.Value);
+        command.Parameters.AddWithValue("@targets", (object?)group?.FailedTargets ?? DBNull.Value);
         command.Parameters.AddWithValue("@maxAttempts", maxAttempts);
         command.Parameters.AddWithValue("@now", DateTime.UtcNow);
         command.Parameters.AddWithValue("@limit", limit);

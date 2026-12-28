@@ -16,8 +16,13 @@ public sealed class DeadLetterReplayService : BackgroundService
     /// <summary>Long enough that a destination down overnight is still retried a few times.</summary>
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(6);
 
-    /// <summary>Bounded so one cycle cannot monopolise the destinations the polling loop also uses.</summary>
+    /// <summary>Rows held in memory per destination.</summary>
     private const int BatchSize = 25;
+
+    /// <summary>Consecutive failures before a destination waits for the next pass.</summary>
+    internal const int MaxConsecutiveFailures = 3;
+
+    private const int MaxParallelDestinations = 8;
 
     /// <summary>How soon a row held by a pause is looked at again.</summary>
     private static readonly TimeSpan PausedRecheck = TimeSpan.FromMinutes(5);
@@ -77,11 +82,22 @@ public sealed class DeadLetterReplayService : BackgroundService
 
     internal async Task ReplayDueAsync(int maxAttempts, CancellationToken ct)
     {
-        var due = await _deadLetters.GetDueForReplayAsync(maxAttempts, BatchSize, ct);
-        if (due.Count == 0)
-            return;
+        // One hanging destination must not hold up the others.
+        await Parallel.ForEachAsync(
+            await _deadLetters.GetDueGroupsAsync(maxAttempts, ct),
+            new ParallelOptions { MaxDegreeOfParallelism = MaxParallelDestinations, CancellationToken = ct },
+            async (group, token) =>
+            {
+                while (await ReplayBatchAsync(group, maxAttempts, token)) { }
+            });
+    }
 
+    /// <summary>Returns true if more rows are due and the destination accepts them.</summary>
+    private async Task<bool> ReplayBatchAsync((string Environment, string? FailedTargets) group, int maxAttempts, CancellationToken ct)
+    {
+        var due = await _deadLetters.GetDueForReplayAsync(maxAttempts, BatchSize, ct, group);
         var replayed = 0;
+        var consecutiveFailures = 0;
 
         foreach (var record in due)
         {
@@ -106,6 +122,7 @@ public sealed class DeadLetterReplayService : BackgroundService
             {
                 case DeadLetterReplayer.Outcome.Replayed:
                     replayed++;
+                    consecutiveFailures = 0;
                     break;
 
                 case DeadLetterReplayer.Outcome.Unroutable:
@@ -128,14 +145,18 @@ public sealed class DeadLetterReplayService : BackgroundService
                         record.Id, result.Reason ?? "Replay failed", DateTime.UtcNow + backoff, ct);
                     _logger.LogDebug("Dead letter {Id} failed attempt {Attempt}/{Max}, retrying in {Backoff}",
                         record.Id, record.Attempts + 1, maxAttempts, backoff);
+                    consecutiveFailures++;
                     break;
             }
+
+            if (consecutiveFailures == MaxConsecutiveFailures)
+                break;
         }
 
         if (replayed > 0)
-            _logger.LogInformation("Automatically replayed {Replayed} of {Total} due dead letter(s)", replayed, due.Count);
-        else
-            _logger.LogDebug("Automatic replay attempted {Total} dead letter(s), none succeeded", due.Count);
+            _logger.LogInformation("[{Env}] Automatically replayed {Replayed} dead letter(s)", group.Environment, replayed);
+
+        return replayed > 0 && due.Count == BatchSize && consecutiveFailures < MaxConsecutiveFailures;
     }
 
     /// <summary>
