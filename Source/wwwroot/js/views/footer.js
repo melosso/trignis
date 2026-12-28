@@ -55,10 +55,7 @@ document.addEventListener("click", (e) => {
 });
 
 function logout() {
-  fetch("/ui/api/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  }).finally(() => {
+  postJson("/ui/api/auth/logout").finally(() => {
     window.location.href = "/ui/login";
   });
 }

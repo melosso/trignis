@@ -171,7 +171,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         File.WriteAllText(envFile, valid);
         await WaitUntil(async () => !(await admin.GetStringAsync("/ui/api/environments")).Contains("expected a duration"), "badge cleared");
 
-        // Logout revokes the session
+        // Logout requires the CSRF header and revokes the session
+        await Expect(admin, HttpMethod.Post, "/ui/api/auth/logout", HttpStatusCode.Forbidden, csrf: false);
         await Expect(admin, HttpMethod.Post, "/ui/api/auth/logout", HttpStatusCode.OK);
         await Expect(admin, HttpMethod.Get, "/ui/api/overview", HttpStatusCode.Unauthorized);
 
@@ -262,6 +263,30 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => App.StartAsync("", dir =>
             File.WriteAllText(Path.Combine(dir, "environments", "broken.json"), "{ not json")));
         Assert.Contains("broken.json: could not be migrated to YAML", failure.Message);
+    }
+
+    [EndToEndFact]
+    public async Task ShippedAdminKey_DoesNotSignIn()
+    {
+        await using var app = await App.StartAsync("INSECURE-CHANGE-ME-admin-api-key", dir =>
+            File.WriteAllText(Path.Combine(dir, "environments", "idle.yaml"), """
+                databases:
+                  src: "Server=127.0.0.1,1;User ID=sa;Password=none;Connect Timeout=1"
+                tables:
+                  - name: items
+                    database: src
+                    table: dbo.items
+                    procedure: dbo.get_items
+                destinations:
+                  - name: files
+                    type: file
+                    path: exports/{object}.json
+                """));
+        using var client = app.Client(cookies: true);
+
+        Assert.Equal(HttpStatusCode.Forbidden, await LoginAsync(client, "INSECURE-CHANGE-ME-admin-api-key"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/ui/api/overview")).StatusCode);
+        Assert.Contains("sign-in is blocked", app.Log);
     }
 
     private static async Task<HttpStatusCode> LoginAsync(HttpClient client, string key)

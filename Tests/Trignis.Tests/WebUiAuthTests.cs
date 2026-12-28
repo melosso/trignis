@@ -24,17 +24,39 @@ public class WebUiAuthTests
     }
 
     [Fact]
+    public void FailuresFromManyAddresses_BlockSignInForAll_ButNotThePauseCheck()
+    {
+        var auth = new WebUiAuth();
+
+        for (var i = 0; i < 99; i++) auth.RecordFailedSignIn($"10.0.0.{i}");
+        Assert.Null(auth.CheckSignIn("192.0.2.1"));
+
+        auth.RecordFailedSignIn("10.0.1.1");
+        Assert.NotNull(auth.CheckSignIn("192.0.2.1"));
+        Assert.Null(auth.CheckAccess("pause 192.0.2.1"));
+    }
+
+    [Fact]
+    public void ShippedAdminKey_IsPublic()
+    {
+        var shipped = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "appsettings.json")))
+            .RootElement.GetProperty("Trignis").GetProperty("AdminApiKey").GetString();
+
+        Assert.True(WebUiAuth.IsPublicKey(shipped));
+        Assert.False(WebUiAuth.IsPublicKey(""));
+        Assert.False(WebUiAuth.IsPublicKey("a-key-of-my-own"));
+    }
+
+    [Fact]
     public void LoginCsrfToken_IsSingleUse_AndUnknownTokensAreRefused()
     {
         var auth = new WebUiAuth();
         var token = auth.GenerateCsrfToken();
 
-        Assert.True(auth.ValidateCsrfToken(token));
-        Assert.False(auth.ValidateCsrfToken("made-up"));
-        Assert.False(auth.ValidateCsrfToken(null));
-
-        auth.ConsumeCsrfToken(token);
-        Assert.False(auth.ValidateCsrfToken(token));
+        Assert.False(auth.ConsumeCsrfToken("made-up"));
+        Assert.False(auth.ConsumeCsrfToken(null));
+        Assert.True(auth.ConsumeCsrfToken(token));
+        Assert.False(auth.ConsumeCsrfToken(token));
     }
 
     [Fact]
@@ -44,8 +66,8 @@ public class WebUiAuthTests
 
         var tokens = Enumerable.Range(0, 12_000).Select(_ => auth.GenerateCsrfToken()).ToList();
 
-        Assert.True(auth.ValidateCsrfToken(tokens[^1]));
-        Assert.True(tokens.Count(auth.ValidateCsrfToken) <= 10_000);
+        Assert.True(auth.ConsumeCsrfToken(tokens[^1]));
+        Assert.True(tokens.Count(auth.ConsumeCsrfToken) < 10_000);
     }
 
     [Fact]

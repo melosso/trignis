@@ -12,7 +12,7 @@ async function signIn() {
   btn.classList.add("is-loading");
   btn.disabled = true;
   try {
-    // One-time token, issued per attempt and consumed by a successful sign-in
+    // One-time token, issued per attempt and consumed by it
     const { csrf } = await fetch("/ui/api/auth/csrf", {
       credentials: "include",
     }).then((r) => r.json());

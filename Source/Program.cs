@@ -236,6 +236,12 @@ try
     var webHostHost = builder.Configuration.GetValue<string>("WebHost:Host", "*");
     var adminApiKey = builder.Configuration.GetValue<string>("Trignis:AdminApiKey", "");
     var authEnabled = webHostEnabled && !string.IsNullOrEmpty(adminApiKey);
+    var adminKeyIsPublic = WebUiAuth.IsPublicKey(adminApiKey);
+
+    if (webHostEnabled && adminKeyIsPublic)
+        Log.Error("Web UI sign-in is blocked: the admin API key is the public example value. Set TRIGNIS_ADMIN_API_KEY to your own key and restart");
+    else if (webHostEnabled && !authEnabled)
+        Log.Warning("The web UI has no sign-in: the admin API key is empty. Anyone who can reach port {Port} has full access. Set TRIGNIS_ADMIN_API_KEY to turn sign-in on", healthPort);
 
     const string AuthCookieName = "trignis_auth";
     const string CsrfCookieName = "trignis_csrf";
@@ -277,14 +283,16 @@ try
         }
     }
 
+    // Sessions opened with the public key are void.
     bool ValidateAuthToken(string token) =>
-        SessionIdOf(token) is { } sessionId && !webUiAuth.IsSessionRevoked(sessionId);
+        !adminKeyIsPublic && SessionIdOf(token) is { } sessionId && !webUiAuth.IsSessionRevoked(sessionId);
 
     // First: later checks need client IP.
     var forwardedOptions = TrustedProxies.CreateOptions(TrustedProxies.Read(builder.Configuration), out var invalidProxies);
     foreach (var entry in invalidProxies)
         Log.Warning("Ignoring WebHost:TrustedProxies entry {Entry}: not an IP address or CIDR range", entry);
     app.UseForwardedHeaders(forwardedOptions);
+    app.UseHsts();
 
     app.Use(async (context, next) =>
     {
@@ -373,28 +381,31 @@ try
             {
                 var clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-                if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
+                if (adminKeyIsPublic)
+                    return Results.Json(new { error = "Sign-in is blocked: the admin API key is the public example value. Set TRIGNIS_ADMIN_API_KEY to your own key and restart Trignis." }, statusCode: 403);
+
+                if (webUiAuth.CheckSignIn(clientIp) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
                 if (await ReadObjectAsync(context) is not { } body)
                     return Results.BadRequest(new { error = "Send a JSON object" });
 
-                var csrfToken = Text(body, "csrf");
-                if (!webUiAuth.ValidateCsrfToken(csrfToken))
+                if (!webUiAuth.ConsumeCsrfToken(Text(body, "csrf")))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
+                    webUiAuth.RecordFailedSignIn(clientIp);
                     return Results.Json(new { error = "Invalid or expired CSRF token" }, statusCode: 403);
                 }
 
                 var provided = Text(body, "apiKey") ?? "";
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
+                    webUiAuth.RecordFailedSignIn(clientIp);
                     return Results.Json(new { error = "Invalid API key" }, statusCode: 401);
                 }
 
                 webUiAuth.ClearFailedAttempts(clientIp);
-                webUiAuth.ConsumeCsrfToken(csrfToken!);
+                if (!UseSecureCookies(context) && context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                    Log.Warning("Sign-in from {Ip} over plain HTTP: the session can be read on the network. Use a TLS reverse proxy; see WebHost:TrustedProxies and WebHost:SecureCookies", clientIp);
 
                 var expires = DateTimeOffset.UtcNow.AddHours(AuthTokenExpiryHours);
                 context.Response.Cookies.Append(AuthCookieName, GenerateAuthToken(),
@@ -409,6 +420,8 @@ try
 
             app.MapPost("/ui/api/auth/logout", (HttpContext context) =>
             {
+                if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
+
                 if (context.Request.Cookies.TryGetValue(AuthCookieName, out var current) && SessionIdOf(current) is { } sessionId)
                     webUiAuth.RevokeSession(sessionId, DateTime.UtcNow.AddHours(AuthTokenExpiryHours));
 
@@ -465,21 +478,23 @@ try
                     return null;
 
                 var clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                // Separate count: must not block sign-in.
+                var attempts = $"pause {clientIp}";
 
-                if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
+                if (webUiAuth.CheckAccess(attempts) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
                 var provided = Text(body, "passphrase") ?? "";
 
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
-                    webUiAuth.RecordFailedAttempt(clientIp);
+                    webUiAuth.RecordFailedAttempt(attempts);
                     Log.Warning("Rejected a pause request from {Ip}: wrong passphrase", clientIp);
                     // The browser treats 401 as an expired session.
                     return Results.Json(new { error = "Incorrect passphrase" }, statusCode: 403);
                 }
 
-                webUiAuth.ClearFailedAttempts(clientIp);
+                webUiAuth.ClearFailedAttempts(attempts);
                 return null;
             }
 
