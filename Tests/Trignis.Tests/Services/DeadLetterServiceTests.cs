@@ -236,7 +236,21 @@ public sealed class DeadLetterServiceTests : IAsyncLifetime
         Assert.True(await _svc.CompactIfQuietAsync());
         Assert.InRange(new FileInfo("sinkhole.db").Length, 1, 1024 * 1024);
         Assert.Equal(1L, await CountRowsAsync());
+
+        // The second round qualifies again, except for the seven-day limit.
+        await _svc.SaveDeadLetterAsync("TestEnv", "Orders", "SalesDB", large, new Exception("err"));
+        await _svc.PurgeAsync(search: null, objectFilter: null);
         Assert.False(await _svc.CompactIfQuietAsync());
+
+        await using (var conn = new SqliteConnection("Data Source=sinkhole.db"))
+        {
+            await conn.OpenAsync();
+            var week = conn.CreateCommand();
+            week.CommandText = $"PRAGMA user_version = {DateTime.UtcNow.Subtract(DateTime.UnixEpoch).Days - 7}";
+            await week.ExecuteNonQueryAsync();
+        }
+
+        Assert.True(await _svc.CompactIfQuietAsync());
     }
 
     // PurgeOldDeadLettersAsync
