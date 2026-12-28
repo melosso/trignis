@@ -15,7 +15,7 @@ services:
       retries: 40
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_PASSWORD: "parity_test"
     ports:
