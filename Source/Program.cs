@@ -487,6 +487,9 @@ try
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
+                // Route values keep an encoded slash.
+                objectName = objectName.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+
                 try
                 {
                     var stateDbPath = DataPaths.State(builder.Configuration);
