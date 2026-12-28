@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -100,14 +101,36 @@ public sealed class DeadLetterServiceTests : IAsyncLifetime
         await using var conn = Open();
         await conn.OpenAsync();
         var idCmd = conn.CreateCommand();
-        idCmd.CommandText = "SELECT Id FROM DeadLetters LIMIT 1";
-        var id = (long)(await idCmd.ExecuteScalarAsync())!;
+        idCmd.CommandText = "SELECT ShortId FROM DeadLetters LIMIT 1";
+        var id = (string)(await idCmd.ExecuteScalarAsync())!;
 
         var record = await _svc.GetAsync(id);
 
         Assert.NotNull(record);
         Assert.Equal("prod_eu", record!.EnvironmentName);
         Assert.Equal("sales_orders", record.ObjectName);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_GivesRowsOfEarlierVersionsAnId_AndKeepsItOnRestart()
+    {
+        for (var i = 0; i < 3; i++)
+            await _svc.SaveDeadLetterAsync("TestEnv", "Orders", "SalesDB", JsonDocument.Parse($"[{i}]").RootElement, new Exception("err"));
+        await using (var conn = Open())
+        {
+            await conn.OpenAsync();
+            var old = conn.CreateCommand();
+            old.CommandText = "DROP INDEX idx_short_id; ALTER TABLE DeadLetters DROP COLUMN ShortId;";
+            await old.ExecuteNonQueryAsync();
+        }
+
+        await _svc.InitializeAsync();
+        var ids = (await _svc.GetDueForReplayAsync(5, 10)).Select(r => r.Id).ToList();
+        await _svc.InitializeAsync();
+
+        Assert.Equal(3, ids.Distinct().Count());
+        Assert.All(ids, id => Assert.Matches("^[2-9a-z]{12}$", id));
+        Assert.Equal(ids, (await _svc.GetDueForReplayAsync(5, 10)).Select(r => r.Id));
     }
 
     [Fact]
@@ -120,8 +143,8 @@ public sealed class DeadLetterServiceTests : IAsyncLifetime
         await using var conn = Open();
         await conn.OpenAsync();
         var idCmd = conn.CreateCommand();
-        idCmd.CommandText = "SELECT MIN(Id) FROM DeadLetters";
-        var id = (long)(await idCmd.ExecuteScalarAsync())!;
+        idCmd.CommandText = "SELECT ShortId FROM DeadLetters ORDER BY Id LIMIT 1";
+        var id = (string)(await idCmd.ExecuteScalarAsync())!;
 
         Assert.True(await _svc.DeleteAsync(id));
         Assert.False(await _svc.DeleteAsync(id)); // already gone

@@ -111,11 +111,6 @@ function retryStatus(row) {
 function openDrawer(row) {
   const body = document.getElementById("drawerBody");
 
-  let prettyPayload = row.data ?? "";
-  try {
-    prettyPayload = JSON.stringify(JSON.parse(row.data), null, 2);
-  } catch (e) {}
-
   const field = (label, value) =>
     html`<div>
       <dt>${label}</dt>
@@ -141,11 +136,12 @@ function openDrawer(row) {
             class="btn btn-ghost btn-sm push"
             id="copyBtn"
             data-click="copyPayload"
+            disabled
           >
             Copy
           </button>
         </div>
-        <div class="code-block" id="drawerPayload">${prettyPayload}</div>
+        <div class="code-block" id="drawerPayload">Loading…</div>
       </div>`,
   );
   paint(
@@ -174,6 +170,24 @@ function openDrawer(row) {
 
   document.getElementById("drawer").showModal();
   body.scrollTop = 0;
+  loadPayload(row.id);
+}
+
+async function loadPayload(id) {
+  // Another row can replace these elements during the request.
+  const box = document.getElementById("drawerPayload");
+  const copy = document.getElementById("copyBtn");
+  try {
+    const { data } = await getJson(`/ui/api/deadletters/${id}`);
+    try {
+      box.textContent = JSON.stringify(JSON.parse(data), null, 2);
+    } catch {
+      box.textContent = data;
+    }
+    copy.disabled = false;
+  } catch (e) {
+    box.textContent = `Failed to load the payload: ${e.message}`;
+  }
 }
 
 async function copyPayload() {

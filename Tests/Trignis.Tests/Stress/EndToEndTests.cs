@@ -141,6 +141,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         await mssql.InsertAsync(3);
         var letter = await WaitForDeadLetterAsync(admin);
         sink.Status = 200;
+        await Expect(admin, HttpMethod.Get, $"/ui/api/deadletters/{letter}", HttpStatusCode.OK);
+        await Expect(admin, HttpMethod.Get, "/ui/api/deadletters/999999", HttpStatusCode.NotFound);
         await Expect(admin, HttpMethod.Post, $"/ui/api/deadletters/{letter}/replay", HttpStatusCode.OK);
         Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>("/ui/api/deadletters")).GetProperty("total").GetInt32());
         await Expect(admin, HttpMethod.Post, "/ui/api/deadletters/999999/replay", HttpStatusCode.NotFound);
@@ -280,14 +282,14 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         Assert.True(response.StatusCode == status, $"{method} {path}: expected {(int)status}, got {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
     }
 
-    private static async Task<long> WaitForDeadLetterAsync(HttpClient client)
+    private static async Task<string> WaitForDeadLetterAsync(HttpClient client)
     {
-        long id = 0;
+        var id = "";
         await WaitUntil(async () =>
         {
             var data = (await client.GetFromJsonAsync<JsonElement>("/ui/api/deadletters")).GetProperty("data");
             if (data.GetArrayLength() == 0) return false;
-            id = data[0].GetProperty("id").GetInt64();
+            id = data[0].GetProperty("id").GetString()!;
             return true;
         }, "dead letter");
         return id;

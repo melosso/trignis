@@ -519,8 +519,8 @@ try
             });
 
             // Resends a dead letter to its environment's destinations. Deletes the row if every destination succeeds.
-            app.MapPost("/ui/api/deadletters/{id:long}/replay", async (
-                HttpContext context, long id, DeadLetterService deadLetters, DeadLetterReplayer replayer) =>
+            app.MapPost("/ui/api/deadletters/{id}/replay", async (
+                HttpContext context, string id, DeadLetterService deadLetters, DeadLetterReplayer replayer) =>
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
@@ -560,8 +560,8 @@ try
                 }
             });
 
-            app.MapPost("/ui/api/deadletters/{id:long}/discard", async (
-                HttpContext context, long id, DeadLetterService deadLetters) =>
+            app.MapPost("/ui/api/deadletters/{id}/discard", async (
+                HttpContext context, string id, DeadLetterService deadLetters) =>
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
@@ -838,7 +838,7 @@ try
                     var offset = (page - 1L) * pageSize;
                     var dataCmd = conn.CreateCommand();
                     dataCmd.CommandText = $@"
-                    SELECT Id, SourceKey, TrackingObjectName, DatabaseName, DataHash, Data, ErrorMessage, Timestamp,
+                    SELECT ShortId, SourceKey, TrackingObjectName, DatabaseName, DataHash, ErrorMessage, Timestamp,
                            Attempts, NextAttempt, FailedTargets
                     FROM DeadLetters{DeadLetterService.AddFilter(dataCmd, search, objectFilter)}
                     ORDER BY Timestamp DESC, Id DESC
@@ -852,18 +852,17 @@ try
                     {
                         items.Add(new
                         {
-                            id = reader.GetInt64(0),
+                            id = reader.GetString(0),
                             source_key = reader.GetString(1),
                             tracking_object_name = reader.GetString(2),
                             database_name = reader.GetString(3),
                             data_hash = reader.GetString(4),
-                            data = reader.GetString(5),
-                            error_message = reader.GetString(6),
-                            timestamp = reader.IsDBNull(7) ? null : reader.GetString(7),
-                            attempts = reader.GetInt32(8),
+                            error_message = reader.GetString(5),
+                            timestamp = reader.IsDBNull(6) ? null : reader.GetString(6),
+                            attempts = reader.GetInt32(7),
                             max_attempts = globalSettings.DeadLetterAutoReplayEnabled ? globalSettings.DeadLetterMaxReplayAttempts : 0,
-                            next_attempt = reader.IsDBNull(9) ? null : reader.GetString(9),
-                            failed_targets = DeadLetterService.ParseTargets(reader.IsDBNull(10) ? null : reader.GetString(10))
+                            next_attempt = reader.IsDBNull(8) ? null : reader.GetString(8),
+                            failed_targets = DeadLetterService.ParseTargets(reader.IsDBNull(9) ? null : reader.GetString(9))
                         });
                     }
 
@@ -889,6 +888,12 @@ try
                     return Results.Json(new { error = ex.Message, total = 0, page = 1, page_size = pageSize, total_pages = 0, data = Array.Empty<object>() });
                 }
             });
+
+            // The list omits payloads: one can be megabytes.
+            app.MapGet("/ui/api/deadletters/{id}", async (HttpContext context, string id, DeadLetterService deadLetters) =>
+                await deadLetters.GetAsync(id, context.RequestAborted) is { } record
+                    ? Results.Json(new { data = record.Data })
+                    : Results.NotFound(new { error = "Dead letter not found" }));
 
             app.MapGet("/ui/api/logs", async (int limit = 200, int offset = 0, string? level = null) =>
             {
