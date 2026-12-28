@@ -47,6 +47,20 @@ public sealed class LifecycleStressTests
     }
 
     [Fact]
+    public async Task IdleEnvironment_LogsAHeartbeat()
+    {
+        var log = Path.Combine(Path.GetTempPath(), $"heartbeat-{Guid.NewGuid():N}.log");
+        await using var host = new StressHost(serviceLog: new FileLogger<ChangeTrackingBackgroundService>(log));
+        host.Service.HeartbeatInterval = TimeSpan.Zero;
+        host.WriteEnv("e0", Unused, storedProcedure: null);
+        await host.StartAsync();
+
+        await WaitUntil(() => Task.FromResult(File.Exists(log)
+            && File.ReadAllText(log).Contains("[Information] ChangeTrackingBackgroundService: [e0] Running: 0 check(s), 0 failed, 0 change(s)")));
+        File.Delete(log);
+    }
+
+    [Fact]
     public async Task DeleteAndRecreateStorm_NeverLeavesAStaleEntry()
     {
         await using var host = await StartAsync();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -50,6 +51,8 @@ public class ChangeTrackingBackgroundService : BackgroundService
     private readonly Dictionary<string, Task> _draining = new();
 
     private static readonly TimeSpan EnvTaskStopTimeout = TimeSpan.FromSeconds(5);
+
+    internal TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromMinutes(15);
 
     public ChangeTrackingBackgroundService(
         ILogger<ChangeTrackingBackgroundService> logger,
@@ -341,9 +344,21 @@ public class ChangeTrackingBackgroundService : BackgroundService
         var environmentWasPaused = false;
         var pausedObjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        var heartbeat = Stopwatch.StartNew();
+        int checks = 0, changes = 0, failures = 0;
+
         while (!stoppingToken.IsCancellationRequested)
         {
             var cycleStartTime = DateTime.UtcNow;
+
+            // Idle cycles log at Debug: silence looks like a hang.
+            if (heartbeat.Elapsed >= HeartbeatInterval)
+            {
+                _logger.LogInformation(
+                    $"[{environment.Name}] {(environmentWasPaused ? "Paused" : "Running")}: {checks} check(s), {failures} failed, {changes} change(s) in the last {heartbeat.Elapsed.TotalMinutes:F0} minutes");
+                heartbeat.Restart();
+                checks = changes = failures = 0;
+            }
 
             try
             {
@@ -388,7 +403,8 @@ public class ChangeTrackingBackgroundService : BackgroundService
 
                     try
                     {
-                        await ProcessChangesForObjectAsync(environment, trackingObject, stoppingToken);
+                        checks++;
+                        changes += await ProcessChangesForObjectAsync(environment, trackingObject, stoppingToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -397,6 +413,7 @@ public class ChangeTrackingBackgroundService : BackgroundService
                     }
                     catch (Exception ex)
                     {
+                        failures++;
                         _logger.LogError($"[{environment.Name}] Error processing changes for object {trackingObject.Name}: {ex.Message}");
                     }
                 }
@@ -429,14 +446,15 @@ public class ChangeTrackingBackgroundService : BackgroundService
         _logger.LogDebug($"Environment '{environment.Name}' processing thread stopped");
     }
 
-    private async Task ProcessChangesForObjectAsync(EnvironmentConfig environment, TrackingObject trackingObject, CancellationToken stoppingToken)
+    /// <summary>Returns the number of changes found.</summary>
+    private async Task<int> ProcessChangesForObjectAsync(EnvironmentConfig environment, TrackingObject trackingObject, CancellationToken stoppingToken)
     {
         _logger.LogDebug($"[{environment.Name}] Processing changes for {trackingObject.Name} ({trackingObject.TableName})...");
 
         if (!environment.ConnectionStrings.TryGetValue(trackingObject.Database, out var connectionString))
         {
             _logger.LogWarning($"[{environment.Name}] Connection string for database '{trackingObject.Database}' not found.");
-            return;
+            return 0;
         }
 
         stoppingToken.ThrowIfCancellationRequested();
@@ -450,12 +468,13 @@ public class ChangeTrackingBackgroundService : BackgroundService
         _logger.LogDebug($"[{environment.Name}] Retrieved {result.Length} characters from wrapped stored procedure {trackingObject.StoredProcedureName}");
 
         if (string.IsNullOrEmpty(result))
-            return;
+            return 0;
 
         using var doc = await ParseResultAsync(environment, trackingObject, result);
 
         var version = doc.RootElement.GetProperty("Metadata").GetProperty("Sync").GetProperty("Version").GetInt64();
         var maxVersion = version;
+        var found = 0;
 
         if (seeding)
         {
@@ -471,7 +490,8 @@ public class ChangeTrackingBackgroundService : BackgroundService
         else if (doc.RootElement.TryGetProperty("Data", out var data)
             && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
         {
-            _logger.LogInformation($"[{environment.Name}] Found {data.GetArrayLength()} change(s) for {trackingObject.Name} at version {version}");
+            found = data.GetArrayLength();
+            _logger.LogInformation($"[{environment.Name}] Found {found} change(s) for {trackingObject.Name} at version {version}");
 
             stoppingToken.ThrowIfCancellationRequested();
 
@@ -500,6 +520,8 @@ public class ChangeTrackingBackgroundService : BackgroundService
                 $"[{environment.Name}] Sync state for {trackingObject.Name} changed while this cycle ran (reset from the dashboard?); " +
                 "leaving it as it is. The next cycle picks up from the new state.");
         }
+
+        return found;
     }
 
     /// <summary>
