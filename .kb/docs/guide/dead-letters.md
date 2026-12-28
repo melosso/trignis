@@ -11,11 +11,11 @@ Dead letters are retried automatically on a widening backoff. What survives that
 
 ## Automatic replay
 
-Every `DeadLetterReplayIntervalSeconds` (default 60) Trignis takes up to 25 dead letters whose backoff has elapsed and re-runs them. Each failure doubles the wait: 1, 2, 4, 8, then 16 minutes at the default base of 60 seconds, capped at six hours.
+Every `DeadLetterReplayIntervalSeconds` (default 60) Trignis re-runs the dead letters whose backoff has elapsed, oldest first. Each destination is replayed independently, eight at a time. Each failure doubles the wait: 1, 2, 4, 8, then 16 minutes at the default base of 60 seconds, capped at six hours.
 
 After `DeadLetterMaxReplayAttempts` (default 5) the row stops being retried and stays put. It is still listed, still readable, and still replayable by hand.
 
-The batch limit and the backoff exist for the same reason: an endpoint down for an hour has a backlog, and dumping it back the instant it recovers is a thundering herd. Retrying 25 at a time on a widening interval drains the backlog without becoming the next outage.
+After three failures in a row, a destination waits for the next pass. Its other dead letters keep their attempts. A destination that accepts them receives its backlog one payload at a time.
 
 A row whose environment or tracking object no longer exists is not retried at all. No amount of waiting brings back a deleted environment, so it surfaces immediately for a human instead of burning through attempts.
 
@@ -45,13 +45,15 @@ Dead letters are unique per source and payload hash. The same payload failing re
 
 ## Retention
 
-Rows older than `DeadletterRetentionDays` (default 60) are purged at startup and every 24 hours after.
+Rows older than `DeadletterRetentionDays` (default 30) are purged at startup and every 24 hours after.
+
+Trignis compacts `sinkhole.db` if at least 10 MB and a quarter of the file is unused, and no dead letter was added in the last hour. It checks every `DeadLetterCheckIntervalMinutes`.
 
 ```json
 {
   "ChangeTracking": {
     "GlobalSettings": {
-      "DeadletterRetentionDays": 60,
+      "DeadletterRetentionDays": 30,
       "DeadLetterThreshold": 100,
       "DeadLetterCheckIntervalMinutes": 30,
       "DeadLetterMonitorEnabled": true,
