@@ -142,6 +142,19 @@ public sealed class DeadLetterServiceTests : IAsyncLifetime
         Assert.Equal(1L, await CountRowsAsync()); // Customers survives
     }
 
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_rders")]
+    [InlineData(@"\")]
+    public async Task PurgeAsync_TreatsWildcardsInTheSearchAsText(string search)
+    {
+        var data = JsonDocument.Parse(@"{""id"":1}").RootElement;
+        await _svc.SaveDeadLetterAsync("TestEnv", "Orders", "SalesDB", data, new Exception("err"));
+
+        Assert.Equal(0, await _svc.PurgeAsync(search, objectFilter: null));
+        Assert.Equal(1L, await CountRowsAsync());
+    }
+
     [Fact]
     public async Task SaveDeadLetter_SkipsDuplicate_SameTrackingObjectAndData()
     {

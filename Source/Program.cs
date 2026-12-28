@@ -831,30 +831,19 @@ try
                     pragmaCmd.CommandText = "PRAGMA busy_timeout = 3000;";
                     await pragmaCmd.ExecuteNonQueryAsync();
 
-                    var conditions = new List<string>();
-                    if (!string.IsNullOrEmpty(search))
-                        conditions.Add("(TrackingObjectName LIKE @search OR ErrorMessage LIKE @search OR DatabaseName LIKE @search)");
-                    if (!string.IsNullOrEmpty(objectFilter))
-                        conditions.Add("TrackingObjectName = @objectFilter");
-                    var where = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
-
                     var countCmd = conn.CreateCommand();
-                    countCmd.CommandText = $"SELECT COUNT(*) FROM DeadLetters {where}";
-                    if (!string.IsNullOrEmpty(search)) countCmd.Parameters.AddWithValue("@search", $"%{search}%");
-                    if (!string.IsNullOrEmpty(objectFilter)) countCmd.Parameters.AddWithValue("@objectFilter", objectFilter);
+                    countCmd.CommandText = "SELECT COUNT(*) FROM DeadLetters" + DeadLetterService.AddFilter(countCmd, search, objectFilter);
                     var totalResult = await countCmd.ExecuteScalarAsync();
                     var total = (totalResult != null && totalResult != DBNull.Value) ? Convert.ToInt64(totalResult) : 0;
 
-                    var offset = (page - 1) * pageSize;
+                    var offset = (page - 1L) * pageSize;
                     var dataCmd = conn.CreateCommand();
                     dataCmd.CommandText = $@"
                     SELECT Id, SourceKey, TrackingObjectName, DatabaseName, DataHash, Data, ErrorMessage, Timestamp,
                            Attempts, NextAttempt, FailedTargets
-                    FROM DeadLetters {where}
-                    ORDER BY Timestamp DESC
+                    FROM DeadLetters{DeadLetterService.AddFilter(dataCmd, search, objectFilter)}
+                    ORDER BY Timestamp DESC, Id DESC
                     LIMIT @pageSize OFFSET @offset";
-                    if (!string.IsNullOrEmpty(search)) dataCmd.Parameters.AddWithValue("@search", $"%{search}%");
-                    if (!string.IsNullOrEmpty(objectFilter)) dataCmd.Parameters.AddWithValue("@objectFilter", objectFilter);
                     dataCmd.Parameters.AddWithValue("@pageSize", pageSize);
                     dataCmd.Parameters.AddWithValue("@offset", offset);
 
@@ -873,14 +862,22 @@ try
                             error_message = reader.GetString(6),
                             timestamp = reader.IsDBNull(7) ? null : reader.GetString(7),
                             attempts = reader.GetInt32(8),
-                            max_attempts = globalSettings.DeadLetterMaxReplayAttempts,
+                            max_attempts = globalSettings.DeadLetterAutoReplayEnabled ? globalSettings.DeadLetterMaxReplayAttempts : 0,
                             next_attempt = reader.IsDBNull(9) ? null : reader.GetString(9),
                             failed_targets = DeadLetterService.ParseTargets(reader.IsDBNull(10) ? null : reader.GetString(10))
                         });
                     }
 
+                    var objectsCmd = conn.CreateCommand();
+                    objectsCmd.CommandText = "SELECT DISTINCT TrackingObjectName FROM DeadLetters ORDER BY TrackingObjectName";
+                    var objects = new List<string>();
+                    using var objectsReader = await objectsCmd.ExecuteReaderAsync();
+                    while (await objectsReader.ReadAsync())
+                        objects.Add(objectsReader.GetString(0));
+
                     return Results.Json(new
                     {
+                        objects,
                         total,
                         page,
                         page_size = pageSize,

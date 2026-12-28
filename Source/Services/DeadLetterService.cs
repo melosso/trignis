@@ -332,22 +332,33 @@ public class DeadLetterService
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
+    /// <summary>Adds the filter parameters to <paramref name="command"/> and returns the WHERE clause. The list and the purge share it.</summary>
+    internal static string AddFilter(SqliteCommand command, string? search, string? objectFilter)
+    {
+        var conditions = new List<string>();
+        if (!string.IsNullOrEmpty(search))
+        {
+            conditions.Add(@"(TrackingObjectName LIKE @search ESCAPE '\' OR ErrorMessage LIKE @search ESCAPE '\' OR DatabaseName LIKE @search ESCAPE '\')");
+            var literal = search.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+            command.Parameters.AddWithValue("@search", $"%{literal}%");
+        }
+        if (!string.IsNullOrEmpty(objectFilter))
+        {
+            conditions.Add("TrackingObjectName = @objectFilter");
+            command.Parameters.AddWithValue("@objectFilter", objectFilter);
+        }
+
+        return conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "";
+    }
+
     /// <summary>Deletes every row matching the same filters the list view uses.</summary>
     public async Task<int> PurgeAsync(string? search, string? objectFilter, CancellationToken cancellationToken = default)
     {
         using var conn = new SqliteConnection(_sinkholeConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        var conditions = new List<string>();
-        if (!string.IsNullOrEmpty(search))
-            conditions.Add("(TrackingObjectName LIKE @search OR ErrorMessage LIKE @search OR DatabaseName LIKE @search)");
-        if (!string.IsNullOrEmpty(objectFilter))
-            conditions.Add("TrackingObjectName = @objectFilter");
-
         var command = conn.CreateCommand();
-        command.CommandText = "DELETE FROM DeadLetters" + (conditions.Count > 0 ? " WHERE " + string.Join(" AND ", conditions) : "");
-        if (!string.IsNullOrEmpty(search)) command.Parameters.AddWithValue("@search", $"%{search}%");
-        if (!string.IsNullOrEmpty(objectFilter)) command.Parameters.AddWithValue("@objectFilter", objectFilter);
+        command.CommandText = "DELETE FROM DeadLetters" + AddFilter(command, search, objectFilter);
 
         var deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         _logger.LogWarning("Purged {Count} dead letter(s) from the web UI", deleted);
