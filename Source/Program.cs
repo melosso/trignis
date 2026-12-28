@@ -372,16 +372,17 @@ try
                 if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>();
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
 
-                var csrfToken = body.TryGetProperty("csrf", out var csrf) ? csrf.GetString() : null;
+                var csrfToken = Text(body, "csrf");
                 if (!webUiAuth.ValidateCsrfToken(csrfToken))
                 {
                     webUiAuth.RecordFailedAttempt(clientIp);
                     return Results.Json(new { error = "Invalid or expired CSRF token" }, statusCode: 403);
                 }
 
-                var provided = body.TryGetProperty("apiKey", out var kp) ? kp.GetString() ?? "" : "";
+                var provided = Text(body, "apiKey") ?? "";
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
                     webUiAuth.RecordFailedAttempt(clientIp);
@@ -428,6 +429,23 @@ try
                     : Results.Json(new { error = "Missing or invalid CSRF token" }, statusCode: 403);
             }
 
+            // Null for malformed JSON and non-object bodies.
+            static async Task<JsonElement?> ReadObjectAsync(HttpContext context)
+            {
+                try
+                {
+                    using var document = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                    return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+                }
+                catch (JsonException)
+                {
+                    return null;
+                }
+            }
+
+            static string? Text(JsonElement body, string name) =>
+                body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
             static bool PassphraseMatches(string provided, string expected)
             {
                 var provHash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(provided));
@@ -447,7 +465,7 @@ try
                 if (webUiAuth.CheckAccess(clientIp) is { } blockReason)
                     return Results.Json(new { error = blockReason }, statusCode: 429);
 
-                var provided = body.TryGetProperty("passphrase", out var p) ? p.GetString() ?? "" : "";
+                var provided = Text(body, "passphrase") ?? "";
 
                 if (!PassphraseMatches(provided, adminApiKey))
                 {
@@ -561,13 +579,14 @@ try
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
                 if (RejectIfPassphraseInvalid(context, body) is { } denied) return denied;
 
                 if (ResolveScope(body) is not { } resolved)
                     return Results.BadRequest(new { error = "Specify an environment, and an object when pausing a single tracking object" });
 
-                var reason = body.TryGetProperty("reason", out var r) ? r.GetString() : null;
+                var reason = Text(body, "reason");
                 var by = context.Connection.RemoteIpAddress?.ToString();
 
                 await pauseService.PauseAsync(resolved.Scope, reason, by, context.RequestAborted);
@@ -581,7 +600,8 @@ try
             {
                 if (RejectIfCsrfInvalid(context) is { } rejected) return rejected;
 
-                var body = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+                if (await ReadObjectAsync(context) is not { } body)
+                    return Results.BadRequest(new { error = "Send a JSON object" });
 
                 if (ResolveScope(body) is not { } resolved)
                     return Results.BadRequest(new { error = "Specify an environment, and an object when resuming a single tracking object" });
@@ -646,11 +666,15 @@ try
             // Shared by pause and resume so the two can never disagree on what a scope string means.
             static (string Scope, string Label)? ResolveScope(JsonElement body)
             {
-                var environment = body.TryGetProperty("environment", out var e) ? e.GetString() : null;
+                var environment = Text(body, "environment");
                 if (string.IsNullOrWhiteSpace(environment))
                     return null;
 
-                var objectName = body.TryGetProperty("object", out var o) ? o.GetString() : null;
+                // A malformed object must not widen to the environment.
+                if (body.TryGetProperty("object", out var value) && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                    return null;
+
+                var objectName = Text(body, "object");
 
                 return string.IsNullOrWhiteSpace(objectName)
                     ? (PauseService.EnvironmentScope(environment), $"environment '{environment}'")
