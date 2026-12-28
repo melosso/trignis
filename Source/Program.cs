@@ -127,7 +127,7 @@ try
     builder.Services.AddSingleton<OAuth2TokenService>();
     builder.Services.AddSingleton(encryptionService);
     builder.Services.AddSingleton<EnvironmentConfigService>();
-    builder.Services.AddHttpClient();
+    builder.Services.AddHttpClient().ConfigureHttpClientDefaults(b => b.ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(30)));
 
     var app = builder.Build();
 
