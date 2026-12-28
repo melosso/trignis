@@ -221,11 +221,7 @@ public sealed class ExportService
     {
         var filePathTemplate = environment.ChangeTracking.FilePath ?? _globalSettings.FilePath;
         var timestamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-        var filePath = filePathTemplate
-            .Replace("{timestamp}", timestamp)
-            .Replace("{object}", trackingObject.Name)
-            .Replace("{database}", trackingObject.Database)
-            .Replace("{environment}", environment.Name);
+        var filePath = ResolveFilePath(filePathTemplate, timestamp, trackingObject.Name, trackingObject.Database, environment.Name);
 
         var directory = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
@@ -243,6 +239,29 @@ public sealed class ExportService
             CleanupOldFiles(exportRoot, _maxExportDirectorySizeBytes);
 
         return filePath;
+    }
+
+    /// <summary>Fills the placeholders. Throws if a name with <c>..</c> or a rooted name leaves the fixed directory of the template.</summary>
+    internal static string ResolveFilePath(string template, string timestamp, string objectName, string database, string environment)
+    {
+        var filePath = template
+            .Replace("{timestamp}", timestamp)
+            .Replace("{object}", objectName)
+            .Replace("{database}", database)
+            .Replace("{environment}", environment);
+
+        var placeholder = template.IndexOf('{');
+        if (placeholder < 0)
+            return filePath;
+
+        var separator = template.LastIndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], placeholder);
+        var root = Path.GetFullPath(separator < 0 ? "." : template[..(separator + 1)]);
+        if (!Path.EndsInDirectorySeparator(root))
+            root += Path.DirectorySeparatorChar;
+
+        return Path.GetFullPath(filePath).StartsWith(root, StringComparison.Ordinal)
+            ? filePath
+            : throw new InvalidOperationException($"Export path '{filePath}' is outside '{root}'. Remove '..' or the leading slash from the object, database or environment name.");
     }
 
     /// <summary>

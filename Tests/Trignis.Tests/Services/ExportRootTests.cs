@@ -25,6 +25,22 @@ public class ExportRootTests
     }
 
     [Theory]
+    [InlineData("exports/{object}/{timestamp}.json", "Orders")]
+    [InlineData("exports/{object}/{timestamp}.json", "sales/Orders")]
+    [InlineData("/{object}/{timestamp}.json", "Orders")]
+    [InlineData("changes-{object}.json", "Orders")]
+    [InlineData("../shared/{object}.json", "Orders")]
+    public void FilePath_InsideTheTemplateFolder_IsAccepted(string template, string name) =>
+        Assert.Equal(template.Replace("{object}", name).Replace("{timestamp}", "1"), ExportService.ResolveFilePath(template, "1", name, "db", "env"));
+
+    [Theory]
+    [InlineData("exports/{object}/{timestamp}.json", "../../etc")]
+    [InlineData("exports/{object}/{timestamp}.json", "../exports-other")]
+    [InlineData("{object}/{timestamp}.json", "/etc")]
+    public void FilePath_OutsideTheTemplateFolder_IsRejected(string template, string name) =>
+        Assert.Throws<System.InvalidOperationException>(() => ExportService.ResolveFilePath(template, "1", name, "db", "env"));
+
+    [Theory]
     // A bare filename or a leading placeholder resolves to the working directory: cleanup is skipped.
     [InlineData("{object}-{timestamp}.json")]
     [InlineData("changes.json")]
