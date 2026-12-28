@@ -141,9 +141,9 @@ Trignis validates every file at startup and on each save. Each problem is report
 
 ## Migrating from JSON
 
-Trignis v0.5 converts each `environments/*.json` file to `.yaml` at startup and on save, and logs `Migrating environments to new format`. The JSON file is stored as `name.json.migrated`, with its secrets encrypted. The global `ExportToFile`, `ExportToApi` and `FilePath` settings are written into the YAML file as destinations; a disabled export gets `enabled: false`. If `name.yaml` already exists, the JSON file is left unchanged and Trignis logs a warning.
+Trignis converts each `environments/*.json` file to `.yaml` at startup and on save, and logs `Migrating environments to new format`. The JSON file is stored as `name.json.migrated`, with its secrets encrypted. The global `ExportToFile`, `ExportToApi` and `FilePath` settings are written into the YAML file as destinations; a disabled export gets `enabled: false`. If `name.yaml` already exists, the JSON file is left unchanged and Trignis logs a warning.
 
-- **Read-only folder** (a ConfigMap or a `:ro` mount): Trignis cannot write the YAML file. It logs a warning and loads the JSON file in memory. Convert the file before v0.6.
+- **Read-only folder** (a ConfigMap or a `:ro` mount): Trignis cannot write the YAML file. It logs a warning and loads the JSON file in memory. Convert the file yourself.
 - **Conversion error:** a JSON file that cannot be converted, or that does not load back to the same environment, stops startup. On save, the edit is rejected.
 
-v0.6 removes the migration.
+A later version removes the migration.
