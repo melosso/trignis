@@ -806,6 +806,7 @@ try
                     global = globalSettings,
                     server = new
                     {
+                        version = uiVersion,
                         host = builder.Configuration.GetValue<string>("Health:Host", "*"),
                         port = builder.Configuration.GetValue<int>("Health:Port", 2455),
                         cache_duration_seconds = builder.Configuration.GetValue<int>("Health:CacheDurationSeconds", 120)

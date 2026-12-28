@@ -46,6 +46,7 @@ async function load() {
     paint(
       document.getElementById("serverBody"),
       html`${[
+        settingItem("Version", (srv.version ?? "-").split("+")[0]),
         settingItem("Host", srv.host ?? "-"),
         settingItem("Port", srv.port ?? "-"),
         settingItem(

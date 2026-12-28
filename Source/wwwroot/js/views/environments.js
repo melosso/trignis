@@ -74,6 +74,30 @@ function renderList() {
   );
 }
 
+function pauseButton(paused, label, size, onClick) {
+  return html`<button
+    type="button"
+    class="btn-icon"
+    aria-label=${label}
+    data-tippy-content=${label}
+    @click=${onClick}
+  >
+    <svg
+      width=${size}
+      height=${size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d=${paused ? "M6 3 20 12 6 21Z" : "M14 4h4v16h-4zM6 4h4v16H6z"} />
+    </svg>
+  </button>`;
+}
+
 function objectRow(env, o) {
   const label = o.paused ? "Resume this object" : "Pause this object";
   const toggle = () =>
@@ -89,30 +113,7 @@ function objectRow(env, o) {
     <td class="muted">${o.database || "-"}</td>
     <td class="muted mono">${o.stored_procedure_name ?? "-"}</td>
     <td class="muted">${o.initial_sync_mode ?? "Incremental"}</td>
-    <td class="col-action">
-      <button
-        class="btn-icon"
-        aria-label=${label}
-        data-tippy-content=${label}
-        @click=${toggle}
-      >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            d=${o.paused ? "M6 3 20 12 6 21Z" : "M14 4h4v16h-4zM6 4h4v16H6z"}
-          />
-        </svg>
-      </button>
-    </td>
+    <td class="col-action">${pauseButton(o.paused, label, 14, toggle)}</td>
   </tr>`;
 }
 
@@ -144,18 +145,12 @@ function renderDetail(env) {
   paint(
     document.getElementById("envActions"),
     env.paused
-      ? html`<button
-          class="btn btn-primary"
-          @click=${() => resumeScope(env.name, null)}
-        >
-          Resume environment
-        </button>`
-      : html`<button
-          class="btn btn-outline"
-          @click=${() => askPause(env.name, null)}
-        >
-          Pause environment
-        </button>`,
+      ? pauseButton(true, "Resume environment", 16, () =>
+          resumeScope(env.name, null),
+        )
+      : pauseButton(false, "Pause environment", 16, () =>
+          askPause(env.name, null),
+        ),
   );
   paint(
     document.getElementById("envList"),

@@ -20,7 +20,7 @@ async function loadOverview() {
       d.dead_letters?.total ?? "-";
     if (d.dead_letters) {
       document.getElementById("statDlSub").textContent =
-        `${d.dead_letters.last_24h ?? 0} last 24h · ${d.dead_letters.last_hour ?? 0} last hour`;
+        `${d.dead_letters.last_24h ?? 0} last 24h, ${d.dead_letters.last_hour ?? 0} last hour`;
     }
     showOverview(d);
   } catch (e) {
@@ -96,7 +96,7 @@ async function loadSyncState() {
     const envs = d.environments ?? [];
     const totalObjs = envs.reduce((n, e) => n + (e.objects?.length ?? 0), 0);
     document.getElementById("syncCount").textContent =
-      `${envs.length} environment${envs.length !== 1 ? "s" : ""} · ${totalObjs} object${totalObjs !== 1 ? "s" : ""}`;
+      `${envs.length} environment${envs.length !== 1 ? "s" : ""}, ${totalObjs} object${totalObjs !== 1 ? "s" : ""}`;
 
     const rows = envs.flatMap((env) => {
       const objs = env.objects ?? [];

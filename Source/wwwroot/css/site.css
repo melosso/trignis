@@ -161,10 +161,6 @@ h3 {
   font-weight: 600;
   letter-spacing: -0.02em;
 }
-.app-version {
-  font-size: 0.75rem;
-  color: hsl(var(--muted-foreground));
-}
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -928,7 +924,6 @@ kbd {
   .tabs {
     gap: 1.125rem;
   }
-  .app-version,
   .nav-item > svg,
   .stat > svg {
     display: none;

@@ -27,8 +27,6 @@ document.querySelectorAll(".nav-item").forEach((a) => {
 
 function showOverview(d) {
   if (d.auth_enabled === false) document.querySelector(".btn-logout")?.remove();
-  const v = (d.version ?? "").split("+")[0];
-  document.getElementById("appVersion").textContent = v ? `v${v}` : "";
   const count = document.getElementById("navDeadLetters");
   const total = d.dead_letters?.total ?? 0;
   count.textContent = total > 999 ? "999+" : total;
