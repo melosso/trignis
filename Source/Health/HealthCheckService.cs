@@ -130,49 +130,34 @@ public class HealthCheckService
     {
         var sw = Stopwatch.StartNew();
 
-        var environments = _envConfigService.Environments;
-        var trackingObjects = environments.SelectMany(e => e.ChangeTracking.TrackingObjects ?? Array.Empty<TrackingObject>()).ToArray();
+        var databases = Databases(_envConfigService.Environments);
 
-        if (trackingObjects.Length == 0)
+        if (databases.Count == 0)
         {
             sw.Stop();
             return ("no databases configured", sw.ElapsedMilliseconds);
         }
 
-        var uniqueDatabases = trackingObjects.Select(t => t.Database).Distinct().ToList();
-        int successCount = 0;
-        int failCount = 0;
-
-        foreach (var dbName in uniqueDatabases)
+        var results = await Task.WhenAll(databases.Select(async d =>
         {
-            var match = environments
-                .SelectMany(e => e.ConnectionStrings.Select(cs => (Env: e, cs.Key, cs.Value)))
-                .FirstOrDefault(x => x.Key == dbName);
-
-            if (match.Env is null || string.IsNullOrEmpty(match.Value))
-            {
-                failCount++;
-                continue;
-            }
-
             try
             {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(5));
-                using var conn = await SqlDialect.Parse(match.Env.Provider)
-                    .OpenAsync(match.Value, cts.Token).ConfigureAwait(false);
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT 1";
-                cmd.CommandTimeout = 5;
-                await cmd.ExecuteScalarAsync(cts.Token).ConfigureAwait(false);
-                successCount++;
+                if (string.IsNullOrEmpty(d.ConnectionString))
+                    return false;
+
+                // Cancelling a query on a frozen host blocks too.
+                await ProbeAsync(d.Provider, d.ConnectionString, cancellationToken).WaitAsync(ProbeTimeout, cancellationToken).ConfigureAwait(false);
+                return true;
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("Health check failed for database '{Database}': {Message}", dbName, ex.GetBaseException().Message);
-                failCount++;
+                _logger.LogWarning("Health check failed for database '{Database}': {Message}", d.Name, ex.GetBaseException().Message);
+                return false;
             }
-        }
+        })).ConfigureAwait(false);
+
+        var successCount = results.Count(ok => ok);
+        var failCount = results.Length - successCount;
 
         sw.Stop();
 
@@ -183,7 +168,7 @@ public class HealthCheckService
         }
         else if (successCount > 0)
         {
-            status = $"degraded ({successCount}/{uniqueDatabases.Count})";
+            status = $"degraded ({successCount}/{databases.Count})";
         }
         else
         {
@@ -192,4 +177,25 @@ public class HealthCheckService
 
         return (status, sw.ElapsedMilliseconds);
     }
+
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
+
+    private static async Task ProbeAsync(string? provider, string connectionString, CancellationToken cancellationToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(ProbeTimeout);
+        using var conn = await SqlDialect.Parse(provider).OpenAsync(connectionString, cts.Token).ConfigureAwait(false);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1";
+        cmd.CommandTimeout = 5;
+        await cmd.ExecuteScalarAsync(cts.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>Databases in use, once per connection: environments may reuse a name for different servers.</summary>
+    internal static IReadOnlyList<(string Name, string? Provider, string? ConnectionString)> Databases(IEnumerable<EnvironmentConfig> environments) =>
+        environments
+            .SelectMany(e => (e.ChangeTracking.TrackingObjects ?? [])
+                .Select(t => (Name: t.Database, Provider: (string?)e.Provider, ConnectionString: e.ConnectionStrings.GetValueOrDefault(t.Database))))
+            .DistinctBy(d => (d.Provider, d.ConnectionString ?? d.Name))
+            .ToList();
 }

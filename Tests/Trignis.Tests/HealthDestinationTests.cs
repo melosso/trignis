@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Trignis.Models;
 using Trignis.Services;
 using Xunit;
 
@@ -37,4 +39,21 @@ public class HealthDestinationTests
     [Fact]
     public void Destinations_AreDegraded_WhenACircuitIsOpen() =>
         Assert.Equal("degraded", HealthCheckService.CheckDestinations(Healthy, ["prod.json/orders"]).Status);
+
+    [Fact]
+    public void Databases_WithOneNameOnTwoServers_AreBothChecked()
+    {
+        static TrackingObject Table(string name) => new() { Name = name, Database = "shop", TableName = name, StoredProcedureName = name };
+        static EnvironmentConfig Env(string connection) => new()
+        {
+            Name = connection,
+            Provider = "postgres",
+            ConnectionStrings = new Dictionary<string, string> { ["shop"] = connection },
+            ChangeTracking = new() { TrackingObjects = [Table("Items"), Table("Orders")] }
+        };
+
+        var databases = HealthCheckService.Databases([Env("Host=a"), Env("Host=b"), Env("Host=b")]);
+
+        Assert.Equal(["Host=a", "Host=b"], databases.Select(d => d.ConnectionString));
+    }
 }
