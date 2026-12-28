@@ -226,7 +226,7 @@ await snap(160);
 hold(1900);
 const open = async (tab) => {
     await tab.locator('.row-link').filter({ hasText: 'webshop' }).click();
-    await tab.getByText('webshop-api').scrollIntoViewIfNeeded();
+    await tab.getByText('webshop-api').waitFor();
 };
 await still('screenshot', '/ui/dashboard');
 await still('screenshot-environments', '/ui/environments', open);
