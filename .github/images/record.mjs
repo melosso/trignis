@@ -52,7 +52,7 @@ await context.addInitScript(() => {
     document.adoptedStyleSheets = [sheet];
     // a release number dates the recording
     new MutationObserver(() => {
-        for (const label of document.querySelectorAll('#appVersion, #healthVersion'))
+        for (const label of document.querySelectorAll('#healthVersion'))
             if (/\d/.test(label.textContent)) label.textContent = 'Latest';
     }).observe(document, { childList: true, subtree: true });
 });
@@ -144,6 +144,7 @@ writeFileSync('environments/webshop.yaml', config);
 await synced(3);
 await editor.locator('header i').evaluate((node) => (node.textContent = 'Saved'));
 await snap(160);
+const configStill = (await editor.screenshot()).toString('base64');
 hold(1900);
 page = terminal;
 
@@ -202,7 +203,7 @@ await click(nav('Dead Letters'), 200, 900);
 hold(900);
 await click(page.locator('#tableBody tr').first(), 200, 700);
 hold(1700);
-const stills = {};
+const stills = { 'screenshot-config': configStill };
 const still = async (name, path, prepare) => {
     const tab = await context.newPage();
     await tab.setViewportSize(name === 'screenshot-site' ? { width: 960, height: 683 } : view);
