@@ -75,14 +75,10 @@ async function load(page = 1) {
             </td>
             <td>${row.tracking_object_name}</td>
             <td class="muted">${row.database_name}</td>
-            <td
-              style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:hsl(var(--destructive));font-size:0.8rem"
-            >
+            <td class="truncate" title=${row.error_message}>
               ${row.error_message}
             </td>
-            <td class="muted" style="white-space:nowrap">
-              ${row.timestamp ?? "-"}
-            </td>
+            <td class="muted nowrap">${row.timestamp ?? "-"}</td>
           </tr>`,
       )}`,
     );
@@ -120,63 +116,29 @@ function openDrawer(row) {
     prettyPayload = JSON.stringify(JSON.parse(row.data), null, 2);
   } catch (e) {}
 
+  const field = (label, value) =>
+    html`<div>
+      <dt>${label}</dt>
+      <dd>${value}</dd>
+    </div>`;
+
   paint(
     body,
-    html` <div class="drawer-field">
-        <div class="drawer-label">ID</div>
-        <div class="drawer-field-value">${row.id}</div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Object</div>
-        <div class="drawer-field-value">${row.tracking_object_name}</div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Database</div>
-        <div class="drawer-field-value">${row.database_name}</div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Source Key</div>
-        <div class="drawer-field-value">${row.source_key}</div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Timestamp</div>
-        <div class="drawer-field-value">${row.timestamp ?? "-"}</div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Error</div>
-        <div
-          class="drawer-field-value"
-          style="color:hsl(var(--destructive));font-size:0.8125rem"
-        >
-          ${row.error_message}
-        </div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Automatic replay</div>
-        <div class="drawer-field-value" style="font-size:0.8125rem">
-          ${retryStatus(row)}
-        </div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Failed destinations</div>
-        <div class="drawer-field-value" style="font-size:0.8125rem">
-          ${row.failed_targets?.join(", ") ?? "all"}
-        </div>
-      </div>
-      <div class="drawer-field">
-        <div class="drawer-label">Data Hash</div>
-        <div class="drawer-field-value col-mono" style="font-size:0.7rem">
-          ${row.data_hash}
-        </div>
-      </div>
-      <div class="drawer-field">
-        <div
-          style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.375rem"
-        >
-          <div class="drawer-label" style="margin:0">Payload</div>
+    html`<div class="notice err">${row.error_message}</div>
+      <dl class="facts">
+        ${field("ID", row.id)} ${field("Object", row.tracking_object_name)}
+        ${field("Database", row.database_name)}
+        ${field("Time (UTC)", row.timestamp ?? "-")}
+        ${field("Automatic replay", retryStatus(row))}
+        ${field("Failed destinations", row.failed_targets?.join(", ") ?? "all")}
+        ${field("Source key", row.source_key)}
+        ${field("Data hash", html`<span class="mono">${row.data_hash}</span>`)}
+      </dl>
+      <div>
+        <div class="section-header">
+          <h3>Payload</h3>
           <button
-            class="btn btn-ghost"
-            style="height:1.75rem;font-size:0.75rem"
+            class="btn btn-ghost btn-sm push"
             id="copyBtn"
             data-click="copyPayload"
           >
@@ -184,29 +146,30 @@ function openDrawer(row) {
           </button>
         </div>
         <div class="code-block" id="drawerPayload">${prettyPayload}</div>
-      </div>
-      <div class="drawer-field" style="display:flex;gap:0.5rem">
-        <button
-          class="btn btn-outline"
-          id="replayBtn"
-          @click=${() => replayDeadLetter(row.id)}
-        >
-          Replay
-        </button>
-        <button
-          class="btn btn-ghost"
-          id="discardBtn"
-          @click=${() => discardDeadLetter(row.id)}
-        >
-          Discard
-        </button>
-      </div>
-      <div
+      </div>`,
+  );
+  paint(
+    document.getElementById("drawerFooter"),
+    html`<div
         id="drawerActionError"
         role="alert"
-        class="drawer-field"
-        style="display:none;color:hsl(var(--destructive));font-size:0.8125rem"
-      ></div>`,
+        class="form-error"
+        style="display:none"
+      ></div>
+      <button
+        class="btn btn-destructive push"
+        id="discardBtn"
+        @click=${() => discardDeadLetter(row.id)}
+      >
+        Discard
+      </button>
+      <button
+        class="btn btn-primary"
+        id="replayBtn"
+        @click=${() => replayDeadLetter(row.id)}
+      >
+        Replay
+      </button>`,
   );
 
   document.getElementById("drawer").showModal();
@@ -248,6 +211,7 @@ async function runDrawerAction(buttonId, url, busyLabel) {
     if (r.ok) {
       // The drawer can show another row by now.
       if (btn.isConnected) closeDrawer();
+      loadNav();
       await load(currentPage);
       return;
     }
@@ -320,6 +284,7 @@ async function purgeFiltered() {
       alert(body?.error ?? "Purge failed.");
       return;
     }
+    loadNav();
     await load(1);
   } catch (e) {
     alert("Purge failed. Check that Trignis is running and retry.");

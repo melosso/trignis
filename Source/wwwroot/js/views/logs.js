@@ -11,9 +11,7 @@ function setLevel(level) {
   levels.forEach((l) => {
     const btn = document.getElementById(`btn-${l}`);
     btn.setAttribute("aria-pressed", l === level);
-    btn.className =
-      "log-level-btn" +
-      (l === level ? ` active active-${l === "ALL" ? "" : l}`.trimEnd() : "");
+    btn.classList.toggle("active", l === level);
   });
   load();
 }
@@ -26,8 +24,6 @@ function toggleAutoRefresh() {
   autoRefreshActive = !autoRefreshActive;
   const btn = document.getElementById("autoRefreshBtn");
   btn.setAttribute("aria-pressed", autoRefreshActive);
-  btn.style.color = autoRefreshActive ? "hsl(var(--primary))" : "";
-  btn.style.borderColor = autoRefreshActive ? "hsl(var(--primary) / 0.4)" : "";
   clearInterval(autoRefreshTimer);
   if (autoRefreshActive) autoRefreshTimer = setInterval(load, 10000);
 }

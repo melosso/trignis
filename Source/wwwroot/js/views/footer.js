@@ -25,14 +25,31 @@ document.querySelectorAll(".nav-item").forEach((a) => {
   }
 });
 
-getJson("/ui/api/overview")
-  .then((d) => {
-    const v = (d.version ?? "").split("+")[0];
-    if (d.auth_enabled === false)
-      document.querySelector(".btn-logout")?.remove();
-    document.getElementById("sidebarVersion").textContent = v ? `v${v}` : "";
-  })
-  .catch(() => {});
+function showOverview(d) {
+  if (d.auth_enabled === false) document.querySelector(".btn-logout")?.remove();
+  const v = (d.version ?? "").split("+")[0];
+  document.getElementById("appVersion").textContent = v ? `v${v}` : "";
+  const count = document.getElementById("navDeadLetters");
+  const total = d.dead_letters?.total ?? 0;
+  count.textContent = total > 999 ? "999+" : total;
+  count.hidden = !total;
+  showActiveTab();
+}
+
+// Narrow screens scroll the tabs. The count changes their width.
+function showActiveTab() {
+  document
+    .querySelector(".nav-item.active")
+    ?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+showActiveTab();
+
+function loadNav() {
+  return getJson("/ui/api/overview")
+    .then(showOverview)
+    .catch(() => {});
+}
+loadNav();
 
 // A click on the backdrop targets the dialog itself.
 document.addEventListener("click", (e) => {

@@ -1,42 +1,35 @@
 
-<main>
+<main class="fill">
   <div class="page-header">
-    <div class="page-title">
-      <h1 class="select-none">Logs</h1>
-      <span class="page-subtitle" id="fileLabel"></span>
-    </div>
+    <h1 class="select-none">Logs</h1>
+    <span class="muted" id="fileLabel"></span>
     <div class="header-actions">
-      <button class="btn btn-outline" id="autoRefreshBtn" aria-pressed="false" data-click="toggleAutoRefresh">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        Auto-refresh
+      <button type="button" class="btn-icon" data-click="load" aria-label="Refresh" data-tippy-content="Refresh">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
       </button>
-      <button class="btn btn-outline" data-click="load">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        Refresh
-      </button>
+      <button type="button" class="btn btn-outline" id="autoRefreshBtn" aria-pressed="false" data-click="toggleAutoRefresh">Auto-refresh</button>
     </div>
   </div>
 
-  <div class="log-toolbar">
-    <div class="log-level-btns">
-      <button class="log-level-btn active" aria-pressed="true" id="btn-ALL" data-click="setLevel" data-args='["ALL"]'>ALL</button>
-      <button class="log-level-btn" aria-pressed="false" id="btn-INF" data-click="setLevel" data-args='["INF"]'>INF</button>
-      <button class="log-level-btn" aria-pressed="false" id="btn-WRN" data-click="setLevel" data-args='["WRN"]'>WRN</button>
-      <button class="log-level-btn" aria-pressed="false" id="btn-ERR" data-click="setLevel" data-args='["ERR"]'>ERR</button>
-      <button class="log-level-btn" aria-pressed="false" id="btn-DBG" data-click="setLevel" data-args='["DBG"]'>DBG</button>
+  <div class="toolbar">
+    <div class="segmented" role="group" aria-label="Level">
+      <button type="button" class="segment active" aria-pressed="true" id="btn-ALL" data-click="setLevel" data-args='["ALL"]'>All</button>
+      <button type="button" class="segment" aria-pressed="false" id="btn-INF" data-click="setLevel" data-args='["INF"]'>Info</button>
+      <button type="button" class="segment" aria-pressed="false" id="btn-WRN" data-click="setLevel" data-args='["WRN"]'>Warning</button>
+      <button type="button" class="segment" aria-pressed="false" id="btn-ERR" data-click="setLevel" data-args='["ERR"]'>Error</button>
+      <button type="button" class="segment" aria-pressed="false" id="btn-DBG" data-click="setLevel" data-args='["DBG"]'>Debug</button>
     </div>
-    <div class="log-divider"></div>
     <select id="limitSelect" aria-label="Lines per load" data-change="load">
       <option value="100">100 lines</option>
       <option value="200" selected>200 lines</option>
       <option value="500">500 lines</option>
       <option value="1000">1000 lines</option>
     </select>
-    <button class="btn btn-outline" id="loadMoreBtn" data-click="loadMore" style="display:none">Load More</button>
-    <span class="log-count" id="logCount"></span>
+    <button type="button" class="btn btn-ghost" id="loadMoreBtn" data-click="loadMore" style="display:none">Load more</button>
+    <span class="muted push" id="logCount"></span>
   </div>
 
-  <div class="log-viewer" id="logViewer">
+  <div class="log-viewer" id="logViewer" tabindex="0" role="region" aria-label="Log entries">
     <div class="log-line"><span class="log-msg">Loading logs…</span></div>
   </div>
 </main>

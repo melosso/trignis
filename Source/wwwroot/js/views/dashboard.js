@@ -22,9 +22,7 @@ async function loadOverview() {
       document.getElementById("statDlSub").textContent =
         `${d.dead_letters.last_24h ?? 0} last 24h · ${d.dead_letters.last_hour ?? 0} last hour`;
     }
-    const v = (d.version ?? "").split("+")[0];
-    document.getElementById("versionLabel").textContent = v ? `v${v}` : "";
-    document.getElementById("sidebarVersion").textContent = v ? `v${v}` : "";
+    showOverview(d);
   } catch (e) {
     console.error("overview", e);
   }
@@ -33,7 +31,6 @@ async function loadOverview() {
 async function loadHealth() {
   try {
     const d = await getJson("/health");
-    document.getElementById("healthStatus").textContent = d.status ?? "-";
     document.getElementById("healthUptime").textContent = d.uptime ?? "-";
     document.getElementById("healthVersion").textContent =
       (d.version ?? "").split("+")[0] || "-";
@@ -42,10 +39,10 @@ async function loadHealth() {
     const ok = d.status === "healthy";
     const badge = document.getElementById("healthBadge");
     badge.textContent = d.status ?? "unknown";
-    badge.className = `badge ${ok ? "badge-success" : "badge-warning"}`;
+    badge.className = `status ${ok ? "ok" : "warn"}`;
   } catch (e) {
     document.getElementById("healthBadge").textContent = "unavailable";
-    document.getElementById("healthBadge").className = "badge badge-muted";
+    document.getElementById("healthBadge").className = "status";
   }
 }
 
@@ -55,34 +52,31 @@ async function loadConnections() {
     const d = await getJson("/health/connections");
     const entries = Object.entries(d);
     if (!entries.length) {
-      paint(
-        el,
-        html`<span class="muted" style="font-size:0.8rem"
-          >No connections monitored</span
-        >`,
-      );
+      paint(el, html`<span class="muted">No connections monitored</span>`);
       return;
     }
     paint(
       el,
-      html`<div class="kv-grid">
-        ${entries.map(([k, v]) => {
-          const ok = v?.is_healthy;
-          return html`<span class="kv-key">${k}</span>
-            <span class="kv-val flex items-center gap-2"
-              ><span class="status-dot ${ok ? "ok" : "err"}"></span>
-              ${ok ? "Healthy" : v?.last_error}</span
-            >`;
+      html`<dl class="facts connections">
+        ${entries.map(([key, v]) => {
+          // Key format: "type:environment/name".
+          const [, type, name] = key.match(/^([^:]+):(.*)$/) ?? [, "", key];
+          return html`<div>
+            <dt>
+              ${name.replace("/", " / ")}
+              <span class="muted">${type === "sql" ? "SQL" : type}</span>
+            </dt>
+            <dd>
+              <span class="status ${v?.is_healthy ? "ok" : "err"}"
+                >${v?.is_healthy ? "Healthy" : (v?.last_error ?? "Failed")}</span
+              >
+            </dd>
+          </div>`;
         })}
-      </div>`,
+      </dl>`,
     );
   } catch (e) {
-    paint(
-      el,
-      html`<span class="muted" style="font-size:0.8rem"
-        >Health endpoint unavailable</span
-      >`,
-    );
+    paint(el, html`<span class="muted">Health endpoint unavailable</span>`);
   }
 }
 
@@ -109,7 +103,7 @@ async function loadSyncState() {
       const header = html`<tr class="sync-env-row">
         <td colspan="4">
           <strong>${env.name}</strong>
-          <span class="muted" style="font-size:0.75rem;margin-left:0.5rem"
+          <span class="muted"
             >${objs.length} object${objs.length !== 1 ? "s" : ""}</span
           >
         </td>
@@ -124,8 +118,7 @@ async function loadSyncState() {
             </td>
             <td style="text-align:right">
               <button
-                class="btn btn-ghost"
-                style="height:1.75rem;font-size:0.75rem"
+                class="btn btn-ghost btn-sm"
                 @click=${() => resetSync(env.name, obj.object_name)}
                 title="Clear the stored version so the next cycle re-initialises this object"
               >

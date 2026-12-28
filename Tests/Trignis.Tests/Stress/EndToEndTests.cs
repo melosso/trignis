@@ -216,7 +216,10 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             output.WriteLine($"{page}: {dom.Length} bytes of DOM, screenshot {page}.png");
         }
 
-        Assert.Contains("items &lt;i&gt;x&lt;/i&gt; O'Brien", (await RenderAsync(chrome, $"{app.Url}/ui/environments", null)).Dom);
+        var (detail, detailConsole) = await RenderAsync(chrome, $"{app.Url}/ui/environments#{Uri.EscapeDataString("shop's \"<e2e>\"")}", null);
+        Assert.DoesNotContain("Uncaught", detailConsole);
+        Assert.DoesNotContain("<i>x</i>", detail);
+        Assert.Contains("items &lt;i&gt;x&lt;/i&gt; O'Brien", detail);
         await Task.Delay(1000);
         Assert.DoesNotContain("Web UI error", app.Log);
     }

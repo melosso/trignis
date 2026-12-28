@@ -1,256 +1,265 @@
-// Open cards stay open after a reload of the list.
-const openEnvironments = new Set();
+let environments = [];
 
-function renderEnv(env, idx) {
-  const resumeIcon = html`<svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <polygon points="6 3 20 12 6 21 6 3" />
-  </svg>`;
-  const pauseIcon = html`<svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="14" y="4" width="4" height="16" rx="1" />
-    <rect x="6" y="4" width="4" height="16" rx="1" />
-  </svg>`;
-  const objects = env.tracking_objects ?? [];
-  const endpoints = env.api_endpoints ?? [];
-  const connKeys = env.connection_string_keys ?? [];
+const count = (n, noun) => `${n} ${noun}${n !== 1 ? "s" : ""}`;
+const environmentUrl = (name) => `#${encodeURIComponent(name)}`;
+
+// The URL hash selects one environment.
+function selectedEnvironment() {
+  try {
+    const name = decodeURIComponent(location.hash.slice(1));
+    return environments.find((e) => e.name === name);
+  } catch {
+    // Malformed percent encoding.
+    return undefined;
+  }
+}
+
+function envStatus(env) {
+  if (env.paused) return html`<span class="status warn">Paused</span>`;
+  if (env.config_error)
+    return html`<span class="status warn" title=${env.config_error}
+      >Edit rejected</span
+    >`;
+  const paused = env.tracking_objects.filter((o) => o.paused).length;
+  return paused
+    ? html`<span class="status warn"
+        >${paused} of ${env.tracking_objects.length} paused</span
+      >`
+    : html`<span class="status ok">Running</span>`;
+}
+
+function renderList() {
+  document.getElementById("envTitle").textContent = "Environments";
+  document.getElementById("envCount").textContent = count(
+    environments.length,
+    "environment",
+  );
+  paint(document.getElementById("envActions"), nothing);
+  paint(
+    document.getElementById("envList"),
+    environments.length
+      ? html`<div class="scroll-area">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Provider</th>
+                <th>Tracking objects</th>
+                <th>Endpoints</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${environments.map(
+                (env) =>
+                  html`<tr
+                    class="clickable"
+                    @click=${() => (location.hash = environmentUrl(env.name))}
+                  >
+                    <td>
+                      <a class="row-link" href=${environmentUrl(env.name)}
+                        >${env.name}</a
+                      >
+                    </td>
+                    <td>${envStatus(env)}</td>
+                    <td class="muted">${env.provider ?? "mssql"}</td>
+                    <td class="muted">${env.tracking_objects.length}</td>
+                    <td class="muted">${env.api_endpoints.length}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </div>`
+      : html`<div class="empty-state">No environments configured</div>`,
+  );
+}
+
+function objectRow(env, o) {
+  const label = o.paused ? "Resume this object" : "Pause this object";
+  const toggle = () =>
+    o.paused ? resumeScope(env.name, o.name) : askPause(env.name, o.name);
+  return html`<tr>
+    <td>${o.name}</td>
+    <td>
+      <span class="status ${o.paused || env.paused ? "warn" : "ok"}"
+        >${o.paused || env.paused ? "Paused" : "Running"}</span
+      >
+    </td>
+    <td class="muted">${o.table_name}</td>
+    <td class="muted">${o.database || "-"}</td>
+    <td class="muted mono">${o.stored_procedure_name ?? "-"}</td>
+    <td class="muted">${o.initial_sync_mode ?? "Incremental"}</td>
+    <td class="col-action">
+      <button
+        class="btn-icon"
+        aria-label=${label}
+        data-tippy-content=${label}
+        @click=${toggle}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d=${o.paused ? "M6 3 20 12 6 21Z" : "M14 4h4v16h-4zM6 4h4v16H6z"}
+          />
+        </svg>
+      </button>
+    </td>
+  </tr>`;
+}
+
+function renderDetail(env) {
   const s = env.settings ?? {};
+  const objects = env.tracking_objects;
+  const endpoints = env.api_endpoints;
+  const onOff = (value) => (value ? "On" : "Off");
 
-  const overrides = [
-    s.polling_interval_seconds != null
-      ? `Polling: ${s.polling_interval_seconds}s`
-      : null,
-    s.export_to_file != null
-      ? `File export: ${s.export_to_file ? "on" : "off"}`
-      : null,
-    s.export_to_api != null
-      ? `API export: ${s.export_to_api ? "on" : "off"}`
-      : null,
-    s.retry_count != null ? `Retry: ${s.retry_count}×` : null,
+  // Values set in the environment file. The rest use the global settings.
+  const facts = [
+    ["Provider", env.provider ?? "mssql"],
+    ["Databases", (env.connection_string_keys ?? []).join(", ") || "None"],
+    s.polling_interval_seconds != null && [
+      "Polling",
+      `Every ${s.polling_interval_seconds}s`,
+    ],
+    s.export_to_file != null && ["File export", onOff(s.export_to_file)],
+    s.export_to_api != null && ["API export", onOff(s.export_to_api)],
+    s.retry_count != null && ["Retries", s.retry_count],
   ].filter(Boolean);
 
-  const count = (n, noun) => `${n} ${noun}${n !== 1 ? "s" : ""}`;
-  const summary = [
-    env.provider && env.provider !== "mssql" ? env.provider : null,
-    count(objects.length, "object"),
-    count(endpoints.length, "endpoint"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  const objectRows = objects.length
-    ? objects.map(
-        (o) =>
-          html`<tr>
-            <td>
-              ${o.name}${o.paused ? html` <span class="badge badge-warning">Paused</span>` : nothing}
-            </td>
-            <td class="muted">${o.table_name}</td>
-            <td class="muted">${o.database || "-"}</td>
-            <td class="col-mono" style="font-size:0.7rem">
-              ${o.stored_procedure_name ?? "-"}
-            </td>
-            <td class="muted">${o.initial_sync_mode ?? "Incremental"}</td>
-            <td style="text-align:right">
-              ${
-                o.paused
-                  ? html`<button
-                      class="btn-icon"
-                      aria-label="Resume this object"
-                      data-tippy-content="Resume this object"
-                      @click=${() => resumeScope(env.name, o.name)}
-                    >
-                      ${resumeIcon}
-                    </button>`
-                  : html`<button
-                      class="btn-icon"
-                      aria-label="Pause this object"
-                      data-tippy-content="Pause this object"
-                      @click=${() => askPause(env.name, o.name)}
-                    >
-                      ${pauseIcon}
-                    </button>`
-              }
-            </td>
-          </tr>`,
-      )
-    : html`<tr>
-        <td colspan="6" class="empty-state">No tracking objects</td>
-      </tr>`;
-
-  const endpointRows = endpoints.length
-    ? endpoints.map(
-        (e) =>
-          html`<tr>
-            <td>${e.key || "-"}</td>
-            <td class="muted">${e.mq_type || "HTTP"}</td>
-            <td
-              class="col-mono truncate"
-              style="max-width:200px"
-              title=${e.url ?? ""}
-            >
-              ${e.mq_type ? "" : (e.url ?? "")}
-            </td>
-            <td class="muted">${e.auth_type || "-"}</td>
-          </tr>`,
-      )
-    : html`<tr>
-        <td colspan="4" class="empty-state">No endpoints</td>
-      </tr>`;
-
-  const open = openEnvironments.has(env.name);
-  return html`<div class="accordion ${open ? "open" : ""}">
-    <button
-      class="accordion-trigger"
-      aria-expanded=${open}
-      aria-controls="env-${idx}"
-      @click=${(e) => toggleAccordion(env.name, e.currentTarget)}
-    >
-      <span class="accordion-trigger-left">
-        <span>${env.name}</span>
-        ${env.paused ? html`<span class="badge badge-warning">Paused</span>` : nothing}
-        ${env.config_error ? html`<span class="badge badge-warning" title=${env.config_error}>Edit rejected, running previous config</span>` : nothing}
-        <span
-          style="font-size:0.8rem;font-weight:400;color:hsl(var(--muted-foreground))"
-          >${summary}</span
+  paint(
+    document.getElementById("envTitle"),
+    html`<a class="crumb" href="#">Environments</a
+      ><span class="crumb-sep">/</span>${env.name}`,
+  );
+  paint(document.getElementById("envCount"), envStatus(env));
+  paint(
+    document.getElementById("envActions"),
+    env.paused
+      ? html`<button
+          class="btn btn-primary"
+          @click=${() => resumeScope(env.name, null)}
         >
-      </span>
-      <svg
-        class="accordion-chevron"
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
-    </button>
-    <div class="accordion-body" id="env-${idx}">
-      <div class="accordion-section">
-        <div class="accordion-section-title">Status</div>
-        <div class="flex items-center gap-2" style="flex-wrap:wrap">
-          ${
-            env.paused
-              ? html`<span class="badge badge-warning">Paused</span>
-                  <span class="muted" style="font-size:0.8rem"
-                    >Changes are accumulating in the source database and nothing
-                    is being exported.</span
-                  >
-                  <button
-                    class="btn btn-primary ml-auto"
-                    @click=${() => resumeScope(env.name, null)}
-                  >
-                    Resume environment
-                  </button>`
-              : html`<span class="badge badge-success">Running</span>
-                  <span class="muted" style="font-size:0.8rem"
-                    >${s.polling_interval_seconds != null ? `Polling every ${s.polling_interval_seconds}s` : "Polling"}
-                    and exporting normally.</span
-                  >
-                  <button
-                    class="btn btn-outline ml-auto"
-                    @click=${() => askPause(env.name, null)}
-                  >
-                    Pause environment
-                  </button>`
-          }
-        </div>
-        ${env.config_error ? html`<div class="field-error">${env.config_error}</div>` : nothing}
-      </div>
-
-      <div class="accordion-section">
-        <div class="accordion-section-title">Connection Strings</div>
-        <div style="font-size:0.8125rem">${connKeys.join(", ") || "None"}</div>
-      </div>
-
-      ${
-        overrides.length
-          ? html`<div class="accordion-section">
-              <div class="accordion-section-title">Overrides</div>
-              <div style="font-size:0.8125rem">${overrides.join(" · ")}</div>
+          Resume environment
+        </button>`
+      : html`<button
+          class="btn btn-outline"
+          @click=${() => askPause(env.name, null)}
+        >
+          Pause environment
+        </button>`,
+  );
+  paint(
+    document.getElementById("envList"),
+    html`${
+        env.config_error
+          ? html`<div class="notice warn">
+              <strong>The last edit was rejected.</strong> The previous
+              configuration keeps running. ${env.config_error}
             </div>`
           : nothing
       }
+      <dl class="facts facts-row">
+        ${facts.map(
+          ([label, value]) =>
+            html`<div>
+              <dt>${label}</dt>
+              <dd>${value}</dd>
+            </div>`,
+        )}
+      </dl>
 
-      <div class="accordion-section">
-        <div class="accordion-section-title">
-          Tracking Objects (${objects.length})
+      <section>
+        <div class="section-header">
+          <h2>Tracking objects</h2>
+          <span class="muted">${objects.length}</span>
         </div>
-        <div class="table-wrapper" style="border:none;border-radius:0">
-          <div class="scroll-area" style="max-height:260px">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Table</th>
-                  <th>Database</th>
-                  <th>Stored Procedure</th>
-                  <th>Sync Mode</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${objectRows}
-              </tbody>
-            </table>
-          </div>
+        <div class="scroll-area">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Table</th>
+                <th>Database</th>
+                <th>Stored procedure</th>
+                <th>Initial sync</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                objects.length
+                  ? objects.map((o) => objectRow(env, o))
+                  : html`<tr>
+                      <td colspan="7" class="empty-state">
+                        No tracking objects
+                      </td>
+                    </tr>`
+              }
+            </tbody>
+          </table>
         </div>
-      </div>
+      </section>
 
-      <div class="accordion-section">
-        <div class="accordion-section-title">
-          API Endpoints (${endpoints.length})
+      <section>
+        <div class="section-header">
+          <h2>Endpoints</h2>
+          <span class="muted">${endpoints.length}</span>
         </div>
-        <div class="table-wrapper" style="border:none;border-radius:0">
-          <div class="scroll-area" style="max-height:220px">
-            <table>
-              <thead>
-                <tr>
-                  <th>Key</th>
-                  <th>Type</th>
-                  <th>URL / Target</th>
-                  <th>Auth</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${endpointRows}
-              </tbody>
-            </table>
-          </div>
+        <div class="scroll-area">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>URL</th>
+                <th>Authentication</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                endpoints.length
+                  ? endpoints.map(
+                      (e) =>
+                        html`<tr>
+                          <td>${e.key || "-"}</td>
+                          <td class="muted">${e.mq_type || "HTTP"}</td>
+                          <td class="muted mono">
+                            ${e.mq_type ? "-" : (e.url ?? "-")}
+                          </td>
+                          <td class="muted">${e.auth_type || "None"}</td>
+                        </tr>`,
+                    )
+                  : html`<tr>
+                      <td colspan="4" class="empty-state">No endpoints</td>
+                    </tr>`
+              }
+            </tbody>
+          </table>
         </div>
-      </div>
-    </div>
-  </div>`;
+      </section>`,
+  );
 }
 
-function toggleAccordion(name, trigger) {
-  const open = trigger.parentElement.classList.toggle("open");
-  trigger.setAttribute("aria-expanded", open);
-  if (open) openEnvironments.add(name);
-  else openEnvironments.delete(name);
+function renderPage() {
+  const env = selectedEnvironment();
+  if (env) renderDetail(env);
+  else renderList();
 }
+
+window.addEventListener("hashchange", () => {
+  renderPage();
+  document.getElementById("envTitle").focus();
+});
 
 let authEnabled = true;
 getJson("/ui/api/overview")
@@ -334,24 +343,18 @@ async function resumeScope(environment, objectName) {
 }
 
 async function load() {
-  const list = document.getElementById("envList");
   try {
-    const envs = await getJson("/ui/api/environments");
-    const arr = Array.isArray(envs) ? envs : [];
-    document.getElementById("envCount").textContent =
-      `${arr.length} environment${arr.length !== 1 ? "s" : ""}`;
-    paint(
-      list,
-      arr.length
-        ? html`${arr.map((env, i) => renderEnv(env, i))}`
-        : html`<div class="muted" style="font-size:0.875rem">
-            No environments configured
-          </div>`,
-    );
+    const data = await getJson("/ui/api/environments");
+    environments = (Array.isArray(data) ? data : []).map((env) => ({
+      ...env,
+      tracking_objects: env.tracking_objects ?? [],
+      api_endpoints: env.api_endpoints ?? [],
+    }));
+    renderPage();
   } catch (e) {
     paint(
-      list,
-      html`<div class="muted" style="font-size:0.875rem">
+      document.getElementById("envList"),
+      html`<div class="notice err">
         Failed to load environments: ${e.message}
       </div>`,
     );

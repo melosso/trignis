@@ -52,7 +52,7 @@ await context.addInitScript(() => {
     document.adoptedStyleSheets = [sheet];
     // a release number dates the recording
     new MutationObserver(() => {
-        for (const label of document.querySelectorAll('#versionLabel, #sidebarVersion, #healthVersion'))
+        for (const label of document.querySelectorAll('#appVersion, #healthVersion'))
             if (/\d/.test(label.textContent)) label.textContent = 'Latest';
     }).observe(document, { childList: true, subtree: true });
 });
@@ -189,7 +189,7 @@ await until('connection check', async () => {
 await page.locator('#syncBody').getByText('Items').waitFor();
 await snap(320, 800);
 hold(1500);
-await page.locator('main .card').last().scrollIntoViewIfNeeded();
+await page.locator('main table').last().scrollIntoViewIfNeeded();
 await snap(300);
 hold(1900);
 
@@ -225,7 +225,7 @@ await page.getByText('No dead letters found').waitFor();
 await snap(160);
 hold(1900);
 const open = async (tab) => {
-    await tab.locator('.accordion-trigger').filter({ hasText: 'webshop' }).click();
+    await tab.locator('.row-link').filter({ hasText: 'webshop' }).click();
     await tab.getByText('webshop-api').scrollIntoViewIfNeeded();
 };
 await still('screenshot', '/ui/dashboard');

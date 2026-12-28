@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sign In · Trignis</title>
+  <title>Sign in · Trignis</title>
   <link href="/css/fonts.css" rel="stylesheet" />
   <link href="/css/site.css" rel="stylesheet" />
   <script src="/js/theme.js"></script>
@@ -13,38 +13,36 @@
 <body>
 
 <div class="auth-overlay">
-  <button type="button" class="theme-toggle auth-theme-toggle" id="themeToggle" data-click="cycleTheme" aria-label="Toggle theme">
+  <button type="button" class="btn-icon theme-toggle auth-theme-toggle" id="themeToggle" data-click="cycleTheme" aria-label="Toggle theme">
     <svg class="theme-icon theme-icon--light" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
     <svg class="theme-icon theme-icon--dark" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
   </button>
-  <div style="display:flex;flex-direction:column;align-items:center">
+  <div class="auth-column">
 
-    <div class="auth-brand" style="display:flex;align-items:center;gap:0.5rem;margin-bottom:1.25rem">
+    <div class="auth-brand select-none">
       <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
         <path fill="#EF8A80" d="M12 3h40a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H39v22a6 6 0 0 0 6 6h7a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H42a17 17 0 0 1-17-17V21H12a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Z"/>
         <path fill="#FBBDB4" d="M12 3h40a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H39v4L25 33V21H12a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Z"/>
         <path fill="#CB625A" d="M25 46V33l14-8v14Z"/>
       </svg>
-      <span class="select-none" style="font-size:1.1rem;font-weight:600;letter-spacing:-0.02em">Trignis</span>
+      <span class="brand-name">Trignis</span>
     </div>
 
     <div class="auth-box select-none">
-      <h2>Sign In</h2>
+      <h1>Sign in</h1>
       <p>Enter your admin API key to access the dashboard.</p>
       <input type="password" id="apiKeyInput" placeholder="Admin API key" aria-label="Admin API key" autocomplete="current-password"
              data-enter="signIn">
-      <div class="auth-error" id="authError" role="alert">Invalid API key</div>
-      <button class="btn btn-primary" id="signInBtn" style="width:100%;justify-content:center" data-click="signIn">
+      <div class="form-error" id="authError" role="alert" style="display:none"></div>
+      <button class="btn btn-primary" id="signInBtn" data-click="signIn">
         <span class="btn-label">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
-          Sign In
+          Sign in
         </span>
         <span class="btn-spinner"></span>
       </button>
     </div>
 
     <div class="auth-footer">
-      <br>
       Forgot your access key? Please contact your administrator or read the <a href="https://github.com/melosso/trignis#readme" target="_blank" rel="noopener">documentation</a>.
     </div>
   </div>

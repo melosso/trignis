@@ -1,15 +1,12 @@
-function settingItem(label, value, desc) {
+function settingItem(label, value) {
   return html`<div class="settings-item">
-    <div>
-      <div class="settings-item-label">${label}</div>
-      ${desc ? html`<div class="settings-item-desc">${desc}</div>` : nothing}
-    </div>
-    <span class="settings-item-value">${value}</span>
+    <span>${label}</span>
+    <span class="muted">${value}</span>
   </div>`;
 }
 
-function boolItem(label, value, desc) {
-  return settingItem(label, value ? "Enabled" : "Disabled", desc);
+function boolItem(label, value) {
+  return settingItem(label, value ? "Enabled" : "Disabled");
 }
 
 async function load() {
@@ -23,24 +20,24 @@ async function load() {
       document.getElementById("globalSettingsBody"),
       html`${[
         settingItem(
-          "Polling Interval",
+          "Polling interval",
           g.PollingIntervalSeconds != null
             ? `${g.PollingIntervalSeconds}s`
             : "-",
         ),
-        boolItem("Export to File", g.ExportToFile),
+        boolItem("Export to file", g.ExportToFile),
         boolItem("Export to API", g.ExportToApi),
-        settingItem("Retry Count", g.RetryCount ?? "-"),
+        settingItem("Retry count", g.RetryCount ?? "-"),
         settingItem(
-          "Retry Delay",
+          "Retry delay",
           g.RetryDelaySeconds != null ? `${g.RetryDelaySeconds}s` : "-",
         ),
-        boolItem("Payload Batching", g.EnablePayloadBatching),
-        settingItem("Max Records / Batch", g.MaxRecordsPerBatch ?? "-"),
+        boolItem("Payload batching", g.EnablePayloadBatching),
+        settingItem("Max records per batch", g.MaxRecordsPerBatch ?? "-"),
         settingItem(
-          "Max Payload Size",
+          "Max payload size",
           g.MaxPayloadSizeBytes != null
-            ? `${Math.round(g.MaxPayloadSizeBytes / 1024 / 1024)}MB`
+            ? `${Math.round(g.MaxPayloadSizeBytes / 1024 / 1024)} MB`
             : "-",
         ),
       ]}`,
@@ -52,7 +49,7 @@ async function load() {
         settingItem("Host", srv.host ?? "-"),
         settingItem("Port", srv.port ?? "-"),
         settingItem(
-          "Cache Duration",
+          "Cache duration",
           srv.cache_duration_seconds != null
             ? `${srv.cache_duration_seconds}s`
             : "-",
@@ -72,9 +69,9 @@ async function load() {
         boolItem("Monitor", g.DeadLetterMonitorEnabled),
         settingItem("Threshold", g.DeadLetterThreshold ?? "-"),
         settingItem(
-          "Check Interval",
+          "Check interval",
           g.DeadLetterCheckIntervalMinutes != null
-            ? `${g.DeadLetterCheckIntervalMinutes}min`
+            ? `${g.DeadLetterCheckIntervalMinutes} min`
             : "-",
         ),
       ]}`,
@@ -83,7 +80,7 @@ async function load() {
     paint(
       document.getElementById("loggingBody"),
       html`${[
-        settingItem("Minimum Level", log.min_level ?? "-"),
+        settingItem("Minimum level", log.min_level ?? "-"),
         settingItem("Sinks", (log.sinks ?? []).join(", ") || "-"),
       ]}`,
     );
@@ -92,9 +89,7 @@ async function load() {
       (id) => {
         paint(
           document.getElementById(id),
-          html`<div class="muted" style="font-size:0.8rem">
-            Failed to load: ${e.message}
-          </div>`,
+          html`<div class="muted">Failed to load: ${e.message}</div>`,
         );
       },
     );
