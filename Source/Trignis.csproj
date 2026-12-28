@@ -28,24 +28,26 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Patches CVE-2026-128145 from SqlClient -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
-    <PackageReference Include="AWSSDK.SQS" Version="4.1.100" />
+    <PackageReference Include="AWSSDK.SQS" Version="4.1.100.1" />
     <PackageReference Include="Azure.Messaging.EventHubs" Version="5.12.2" />
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <PackageReference Include="Confluent.Kafka" Version="2.16.0" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="Polly" Version="8.9.1" />
     <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
     <PackageReference Include="Serilog" Version="4.4.2" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <PackageReference Include="Serilog.Sinks.EventLog" Version="4.0.0" />
-    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageReference Include="Serilog.Sinks.EventLog" Version="5.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <PackageReference Include="SharpYaml" Version="3.18.0" />
+    <PackageReference Include="SharpYaml" Version="3.19.1" />
   </ItemGroup>
 
   <ItemGroup>
