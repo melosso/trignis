@@ -48,7 +48,7 @@ assert.ok(signIn.ok(), `sign in: ${signIn.status()}`);
 // fit the narrow recording viewport
 await context.addInitScript(() => {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync('.accordion { flex-shrink: 0 } h1 { white-space: nowrap } #searchInput { display: none }');
+    sheet.replaceSync('h1 { white-space: nowrap }');
     document.adoptedStyleSheets = [sheet];
     // a release number dates the recording
     new MutationObserver(() => {
