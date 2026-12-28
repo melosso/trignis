@@ -123,7 +123,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         await WaitUntil(() => Directory.Exists(Path.Combine(app.Dir, "exports")) && Directory.GetFiles(Path.Combine(app.Dir, "exports"), "*.json", SearchOption.AllDirectories).Length > 0, "file export");
 
         // Pause and resume
-        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.Unauthorized, new { environment = "e2e", passphrase = "wrong" });
+        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.BadRequest, new { environment = "e2e", passphrase = AdminKey, @object = 5 });
+        Assert.DoesNotContain("env:e2e", await admin.GetStringAsync("/ui/api/pauses"));
+        await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.Forbidden, new { environment = "e2e", passphrase = "wrong" });
         await Expect(admin, HttpMethod.Post, "/ui/api/pause", HttpStatusCode.OK, new { environment = "e2e", passphrase = AdminKey, reason = "e2e" });
         Assert.Contains("env:e2e", (await admin.GetStringAsync("/ui/api/pauses")));
         var beforePause = sink.Accepted.Count;

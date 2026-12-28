@@ -471,7 +471,8 @@ try
                 {
                     webUiAuth.RecordFailedAttempt(clientIp);
                     Log.Warning("Rejected a pause request from {Ip}: wrong passphrase", clientIp);
-                    return Results.Json(new { error = "Incorrect passphrase" }, statusCode: 401);
+                    // The browser treats 401 as an expired session.
+                    return Results.Json(new { error = "Incorrect passphrase" }, statusCode: 403);
                 }
 
                 webUiAuth.ClearFailedAttempts(clientIp);
