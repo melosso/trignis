@@ -145,6 +145,9 @@ await synced(3);
 await editor.locator('header i').evaluate((node) => (node.textContent = 'Saved'));
 await snap(160);
 const configStill = (await editor.screenshot()).toString('base64');
+await editor.setViewportSize({ width: 960, height: 611 });
+const siteStill = (await editor.screenshot()).toString('base64');
+await editor.setViewportSize(view);
 hold(1900);
 page = terminal;
 
@@ -203,10 +206,10 @@ await click(nav('Dead Letters'), 200, 900);
 hold(900);
 await click(page.locator('#tableBody tr').first(), 200, 700);
 hold(1700);
-const stills = { 'screenshot-config': configStill };
+const stills = { 'screenshot-config': configStill, 'screenshot-site': siteStill };
 const still = async (name, path, prepare) => {
     const tab = await context.newPage();
-    await tab.setViewportSize(name === 'screenshot-site' ? { width: 960, height: 683 } : view);
+    await tab.setViewportSize(view);
     await tab.goto(BASE_URL + path);
     await tab.waitForTimeout(1000);
     await prepare?.(tab);
@@ -231,7 +234,6 @@ const open = async (tab) => {
 };
 await still('screenshot', '/ui/dashboard');
 await still('screenshot-environments', '/ui/environments', open);
-await still('screenshot-site', '/ui/dashboard');
 
 moves.push({ from: now, to: now + 700, x: moves[0].x, y: moves[0].y });
 hold(100);
@@ -305,7 +307,7 @@ const { 'screenshot-site': site, ...wide } = stills;
 for (const [name, png] of [...Object.entries(wide), ['screenshot-site', site]]) {
     if (name === 'screenshot-site') {
         await poster.setViewportSize({ width: 1200, height: 900 });
-        await poster.addStyleTag({ content: 'body { height: 900px } #window, #shade { top: 36px; height: 828px } #screen { height: 802px }' });
+        await poster.addStyleTag({ content: 'body { height: 900px } #window, #shade { top: 78px; height: 744px } #screen { height: 718px }' });
     }
     await poster.evaluate(async (data) => {
         const over = document.getElementById('over');
